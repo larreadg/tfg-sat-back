@@ -25,8 +25,8 @@ router.get(
   webhooksController.obtenerCatalogo,
 );
 
-// Identidad del remitente de los correos. Escribe solo las columnas `remitente*` de
-// `ConfiguracionNotificacion`; el transporte SMTP es del modulo de configuracion.
+// Identidad del remitente de los correos (fila unica `ConfiguracionNotificacion`).
+// El transporte es Resend y no se configura desde el panel.
 router.get(
   '/remitente',
   requireAuth,
@@ -85,7 +85,7 @@ router.delete(
 
 /**
  * Prueba de una regla. POST sobre una sub-coleccion (`/pruebas`) para no meter un
- * verbo en la URL, igual que el envio de prueba del SMTP. Limitado: dispara trafico
+ * verbo en la URL. Limitado: dispara trafico
  * saliente (correo o HTTP) hacia un destino que elige el cliente.
  */
 router.post(

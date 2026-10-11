@@ -16,6 +16,7 @@
     "migrar:puntajes": "node --env-file=.env --experimental-strip-types prisma/migrar-puntajes-criticidad.ts",
     "geo:backfill": "ts-node --transpile-only src/scripts/backfill-geocoding.ts",
     "criticidad:recalcular": "ts-node --transpile-only src/scripts/recalcular-criticidad.ts",
+    "malla:importar": "ts-node --transpile-only src/scripts/importar-malla-riesgo.ts",
     "test": "node --test --experimental-strip-types \"src/**/*.test.ts\""
   },
   "prisma": {
@@ -32,9 +33,9 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.2.0",
     "node-cron": "^4.6.0",
-    "nodemailer": "^7.0.13",
     "openai": "^6.48.0",
     "prisma": "^5.22.0",
+    "resend": "^6.32.1",
     "sharp": "^0.35.3",
     "zod": "^4.4.3"
   },
@@ -44,7 +45,9 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/multer": "^2.2.0",
     "@types/node": "^20.16.0",
-    "@types/nodemailer": "^8.0.2",
+    "@types/proj4": "^2.5.6",
+    "geotiff": "^3.0.5",
+    "proj4": "^2.22.0",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.6.3"
   }

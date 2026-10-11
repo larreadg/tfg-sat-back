@@ -68,6 +68,10 @@ export interface EstadoSistemaDTO {
     telegram: boolean;
     whatsapp: boolean;
   };
+  /** Canal de salida por correo (Resend). Solo si esta disponible, nunca la API key. */
+  correo: {
+    habilitado: boolean;
+  };
   ia: {
     modelo: string;
     cronExpr: string;
@@ -85,46 +89,4 @@ export interface EstadoSistemaDTO {
     id: number;
     version: number;
   } | null;
-}
-
-/**
- * TRANSPORTE SMTP y nada mas (tab Configuracion > Sistema).
- *
- * A proposito NO incluye remitente ni destinatarios: esta pantalla configura
- * "con que servidor se manda", no "que se manda ni a quien". El remitente se
- * edita en la pantalla Webhooks (`/webhooks/remitente`) y los destinatarios son
- * parte de cada `ReglaWebhook`.
- *
- * ⚠️ Tampoco incluye `smtpSecreto` ni ninguna forma enmascarada de el. La
- * contrasena entra por el PUT y nunca sale: el panel solo sabe, por
- * `tieneContrasena`, si hay una guardada. Si se agrega un campo secreto al
- * modelo, NO sumarlo aca.
- */
-export interface ConfiguracionNotificacionDTO {
-  smtpHabilitado: boolean;
-  smtpHost: string;
-  smtpPuerto: number;
-  smtpSeguridad: string;
-  smtpUsuario: string;
-  /** Hay una contrasena guardada (cifrada). El valor nunca se expone. */
-  tieneContrasena: boolean;
-  /**
-   * `false` si falta `CONFIG_ENCRYPTION_KEY` en el backend. El panel lo usa para
-   * avisar que no se puede guardar una contrasena nueva todavia.
-   */
-  cifradoDisponible: boolean;
-  /**
-   * El From con el que saldria un correo hoy, calculado (remitente configurado en
-   * Webhooks, o `smtpUsuario` como fallback). Solo informativo: esta pantalla no
-   * lo edita, pero el envio de prueba lo usa y conviene mostrarlo.
-   */
-  remitenteEfectivo: string;
-  actualizadoPor: { id: number; nombreCompleto: string; correoElectronico: string } | null;
-  fechaActualizacion: string | null;
-}
-
-/** Resultado de un envio de prueba (`POST .../notificaciones/pruebas`). */
-export interface ResultadoPruebaCorreoDTO {
-  destinatario: string;
-  duracionMs: number;
 }

@@ -104,8 +104,8 @@ export async function eliminarRegla(req: Request, res: ExpressResponse, next: Ne
 
 /**
  * Dispara la regla con un payload de ejemplo. Responde 200 con el resultado del
- * intento —exito o fallo— en vez de traducir el fallo a 4xx/5xx: a diferencia del
- * envio de prueba del SMTP, aca el valor esta en la BITACORA. Una entrega fallida es
+ * intento —exito o fallo— en vez de traducir el fallo a 4xx/5xx: el valor esta en
+ * la BITACORA. Una entrega fallida es
  * un resultado legitimo de la operacion "probar", y el panel la muestra igual que
  * las entregas reales.
  */

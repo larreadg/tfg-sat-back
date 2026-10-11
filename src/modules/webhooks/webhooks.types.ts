@@ -39,7 +39,7 @@ export interface CabeceraWebhookDTO {
  * Una regla tal como la devuelve la API.
  *
  * ⚠️ NO incluye `secretoFirma` ni el valor de las cabeceras, ni enmascarados:
- * igual que la contrasena SMTP, entran por el POST/PUT y nunca salen. El panel
+ * entran por el POST/PUT y nunca salen. El panel
  * solo sabe, por `tieneSecretoFirma` y `cabeceras[].tieneValor`, que existen.
  */
 export interface ReglaWebhookDTO {
@@ -60,8 +60,8 @@ export interface ReglaWebhookDTO {
   cuerpoHttp: string;
   cabeceras: CabeceraWebhookDTO[];
   /**
-   * Por que esta regla no puede ejecutarse ahora mismo (SMTP apagado, sin
-   * remitente...). `null` = esta lista. Se calcula al leer, no se guarda: el panel
+   * Por que esta regla no puede ejecutarse ahora mismo (correo no disponible,
+   * sin destinatarios...). `null` = esta lista. Se calcula al leer, no se guarda: el panel
    * necesita avisar antes de que el evento ocurra, no despues de que fallo.
    */
   advertencia: string | null;
@@ -85,18 +85,17 @@ export interface EntregaWebhookDTO {
 }
 
 /**
- * Identidad del remitente de los correos. Vive en la misma fila que el transporte
- * SMTP (`ConfiguracionNotificacion`) pero se edita desde aca: ver el comentario del
- * modelo en `schema.prisma`.
+ * Identidad del remitente de los correos (fila unica `ConfiguracionNotificacion`).
  */
 export interface RemitenteDTO {
   remitenteNombre: string;
   remitenteCorreo: string;
-  /** El From real que se usaria hoy (cae a `smtpUsuario` si no hay remitente). */
+  /** El From real que se usaria hoy (cae a `remitentePorDefecto` si no hay remitente). */
   remitenteEfectivo: string;
-  /** Contexto del transporte, para poder avisar en la UI sin pedir otro endpoint. */
-  smtpHabilitado: boolean;
-  smtpUsuario: string;
+  /** El From del servidor cuando no se define uno aca. */
+  remitentePorDefecto: string;
+  /** Contexto del canal, para poder avisar en la UI sin pedir otro endpoint. */
+  correoDisponible: boolean;
 }
 
 export interface ListarReglasParams {

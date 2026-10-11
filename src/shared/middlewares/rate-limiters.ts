@@ -12,29 +12,10 @@ export const authLimiter = rateLimit({
 });
 
 /**
- * Envio de correo de prueba (`POST /admin/configuracion/notificaciones/pruebas`).
- * Es el unico endpoint del panel que dispara trafico saliente a un tercero y
- * acepta el destinatario en el body, asi que sin tope un admin podria usarlo para
- * mandar correos en loop a cualquier direccion. 5 por cuarto de hora alcanza de
- * sobra para configurar un servidor SMTP.
- */
-export const pruebaCorreoLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 5,
-  standardHeaders: true,
-  legacyHeaders: false,
-  handler: (_req, res) => {
-    res
-      .status(429)
-      .json(ApiResponse.error(429, 'Demasiadas pruebas de correo seguidas. Espera unos minutos y volve a intentar.'));
-  },
-});
-
-/**
  * Prueba de una regla de webhook (`POST /admin/webhooks/reglas/:id/pruebas`).
  * Dispara trafico saliente hacia un destino que define el cliente (correo o URL),
- * asi que tiene el mismo tope que la prueba de SMTP. Un poco mas generoso porque
- * configurar varias reglas en una sesion es normal.
+ * asi que sin tope un admin podria usarlo para mandar trafico en loop. 20 por
+ * cuarto de hora: configurar varias reglas en una sesion es normal.
  */
 export const pruebaWebhookLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

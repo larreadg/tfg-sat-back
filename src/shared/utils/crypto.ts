@@ -3,12 +3,12 @@ import { env } from '../../config/env';
 
 /**
  * Cifrado simetrico reversible para los secretos que el ADMIN configura desde el
- * panel y el backend necesita poder volver a leer en claro (hoy: la contrasena
- * del servidor SMTP de `ConfiguracionNotificacion`).
+ * panel y el backend necesita poder volver a leer en claro (hoy: el secreto de
+ * firma y los valores de cabeceras de las reglas de webhook).
  *
  * Es el caso OPUESTO al de `password.ts`: una contrasena de usuario se hashea y
- * nunca se recupera, pero la credencial SMTP hay que entregarsela al servidor de
- * correo en cada envio. Por eso aca va AES-256-GCM y no scrypt.
+ * nunca se recupera, pero un `Authorization: Bearer ...` hay que entregarselo al
+ * receptor en cada envio. Por eso aca va AES-256-GCM y no scrypt.
  *
  * Formato almacenado: `aesgcm:<ivHex>:<tagHex>:<cipherHex>` — mismo criterio de
  * "esquema primero" que `scrypt:salt:hash`, para poder rotar el algoritmo mas
@@ -34,7 +34,7 @@ const SALT_DERIVACION = 'aguard-config-v1';
 export class ClaveCifradoAusenteError extends Error {
   constructor() {
     super(
-      'Falta la variable de entorno CONFIG_ENCRYPTION_KEY: sin ella no se pueden guardar ni usar secretos de configuracion (p.ej. la contrasena SMTP).',
+      'Falta la variable de entorno CONFIG_ENCRYPTION_KEY: sin ella no se pueden guardar ni usar secretos de configuracion (p.ej. las cabeceras de un webhook).',
     );
   }
 }

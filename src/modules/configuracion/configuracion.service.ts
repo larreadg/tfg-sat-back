@@ -1,10 +1,9 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { env } from '../../config/env';
-import { BadGatewayError, BadRequestError, NotFoundError } from '../../shared/utils/errors';
-import { ActualizarConfiguracionBody, ActualizarNotificacionBody } from './configuracion.validation';
-import { cifradoDisponible, cifrar, ClaveCifradoAusenteError } from '../../shared/utils/crypto';
-import { enviarCorreo, verificarConexion } from '../../shared/services/email.service';
+import { BadRequestError, NotFoundError } from '../../shared/utils/errors';
+import { ActualizarConfiguracionBody } from './configuracion.validation';
+import { correoDisponible } from '../../shared/services/email.service';
 import { FactorCuestionario, PuntajesConfig } from '../criticidad/criticidad.types';
 import { registrarAuditoria } from '../auditoria/auditoria.registro';
 import {
@@ -15,12 +14,10 @@ import {
 import {
   ConfiguracionConAutor,
   ConfiguracionDTO,
-  ConfiguracionNotificacionDTO,
   EstadoSistemaDTO,
   INCLUDE_AUTOR,
   ListarVersionesParams,
   ResultadoPaginado,
-  ResultadoPruebaCorreoDTO,
 } from './configuracion.types';
 
 const DEFAULT_LIMIT = 20;
@@ -351,6 +348,9 @@ export async function obtenerEstadoSistema(): Promise<EstadoSistemaDTO> {
       // El enum `Canal` ya contempla WHATSAPP pero todavia no hay integracion.
       whatsapp: false,
     },
+    correo: {
+      habilitado: correoDisponible(),
+    },
     ia: {
       modelo: env.openaiModel,
       cronExpr: env.evaluacionIaCronExpr,
@@ -360,204 +360,4 @@ export async function obtenerEstadoSistema(): Promise<EstadoSistemaDTO> {
     encuestaActiva,
     configuracionActiva: configActiva,
   };
-}
-
-// --- Canales de salida: correo (SMTP) ---------------------------------------
-
-/**
- * `ConfiguracionNotificacion` es una fila unica con `id` 1. Mientras nadie la
- * guardo no existe, y eso NO es un 404: el tab Sistema tiene que poder mostrar
- * el formulario vacio. Por eso la lectura cae a estos defaults.
- */
-const NOTIFICACION_ID = 1;
-
-const INCLUDE_EDITOR = {
-  usuarioActualizacion: {
-    select: {
-      id: true,
-      correoElectronico: true,
-      persona: { select: { nombres: true, apellidos: true } },
-    },
-  },
-} as const;
-
-type NotificacionConEditor = Prisma.ConfiguracionNotificacionGetPayload<{
-  include: typeof INCLUDE_EDITOR;
-}>;
-
-/**
- * Pasa la fila a DTO. Unico lugar donde se decide que sale por la API: `smtpSecreto`
- * se colapsa a un booleano y la contrasena cifrada no viaja nunca.
- */
-function serializarNotificacion(config: NotificacionConEditor | null): ConfiguracionNotificacionDTO {
-  const editor = config?.usuarioActualizacion;
-
-  return {
-    smtpHabilitado: config?.smtpHabilitado ?? false,
-    smtpHost: config?.smtpHost ?? '',
-    smtpPuerto: config?.smtpPuerto ?? 587,
-    smtpSeguridad: config?.smtpSeguridad ?? 'STARTTLS',
-    smtpUsuario: config?.smtpUsuario ?? '',
-    tieneContrasena: Boolean(config?.smtpSecreto),
-    cifradoDisponible: cifradoDisponible(),
-    // Calculado, no editable desde aca: el remitente se configura en Webhooks y
-    // cae a `smtpUsuario` si esta vacio (ver `email.service.ts`).
-    remitenteEfectivo: config?.remitenteCorreo || config?.smtpUsuario || '',
-    actualizadoPor: editor
-      ? {
-          id: editor.id,
-          nombreCompleto: `${editor.persona.nombres} ${editor.persona.apellidos}`.trim(),
-          correoElectronico: editor.correoElectronico,
-        }
-      : null,
-    fechaActualizacion: config ? config.fechaActualizacion.toISOString() : null,
-  };
-}
-
-export async function obtenerNotificaciones(): Promise<ConfiguracionNotificacionDTO> {
-  const config = await prisma.configuracionNotificacion.findUnique({
-    where: { id: NOTIFICACION_ID },
-    include: INCLUDE_EDITOR,
-  });
-
-  return serializarNotificacion(config);
-}
-
-/**
- * Guarda la config del canal de correo. A diferencia del motor de criticidad, NO
- * versiona: sobrescribe la fila unica y deja constancia de quien la toco.
- *
- * El tratamiento de `smtpContrasena` es la parte delicada:
- *   - `undefined` (campo ausente) -> se conserva la guardada. Es el caso normal,
- *     porque el panel no puede reenviar una contrasena que la API nunca le dio.
- *   - `null`                      -> se borra (SMTP sin autenticacion).
- *   - string                      -> se cifra y reemplaza.
- */
-export async function guardarNotificaciones(
-  input: ActualizarNotificacionBody,
-  usuarioId: number,
-): Promise<ConfiguracionNotificacionDTO> {
-  const previo = await obtenerNotificaciones();
-
-  let secreto: string | null | undefined;
-
-  if (input.smtpContrasena === null) {
-    secreto = null;
-  } else if (typeof input.smtpContrasena === 'string') {
-    try {
-      secreto = cifrar(input.smtpContrasena);
-    } catch (err) {
-      // Sin CONFIG_ENCRYPTION_KEY no se guarda en claro: se rechaza el guardado.
-      if (err instanceof ClaveCifradoAusenteError) {
-        throw new BadRequestError(err.message);
-      }
-      throw err;
-    }
-  }
-
-  // Solo columnas de TRANSPORTE: `remitente*` lo escribe el modulo de webhooks
-  // sobre esta misma fila. Tocar aca esos campos pisaria la otra pantalla.
-  const datos = {
-    smtpHabilitado: input.smtpHabilitado,
-    smtpHost: input.smtpHost,
-    smtpPuerto: input.smtpPuerto,
-    smtpSeguridad: input.smtpSeguridad,
-    smtpUsuario: input.smtpUsuario,
-    usuarioActualizacionId: usuarioId,
-    // `undefined` le dice a Prisma "no toques esta columna"; `null` la limpia.
-    ...(secreto === undefined ? {} : { smtpSecreto: secreto }),
-  };
-
-  const guardada = await prisma.configuracionNotificacion.upsert({
-    where: { id: NOTIFICACION_ID },
-    update: datos,
-    create: { id: NOTIFICACION_ID, ...datos },
-    include: INCLUDE_EDITOR,
-  });
-
-
-  const dto = serializarNotificacion(guardada);
-
-  registrarAuditoria({
-    accion: 'CONFIGURACION_SISTEMA_EDITAR',
-    entidadId: NOTIFICACION_ID,
-    descripcion: dto.smtpHabilitado
-      ? `Configuro el envio de correos por ${dto.smtpHost}:${dto.smtpPuerto}`
-      : 'Desactivo el envio de correos',
-    // Los DTO ya devuelven `tieneContrasena` en vez de la contrasena (ver el
-    // gotcha de secretos configurables en CLAUDE.md), asi que son seguros de
-    // guardar enteros.
-    datosPrevios: previo,
-    datosNuevos: dto,
-    metadatos: {
-      // Tres estados del secreto: ausente = se conservo, null = se borro, string
-      // = se reemplazo. El valor no se guarda nunca; que haya cambiado, si.
-      cambioContrasena: input.smtpContrasena !== undefined,
-      borroContrasena: input.smtpContrasena === null,
-    },
-  });
-
-  return dto;
-}
-
-/**
- * Prueba la configuracion de punta a punta: handshake + TLS + autenticacion
- * (`verificarConexion`) y despues un mensaje real al destinatario indicado. Sin
- * esto la config seria "a ciegas" hasta que falle el primer envio de verdad.
- *
- * Cualquier fallo del servidor SMTP se traduce a 502: la request estaba bien, el
- * que fallo es un tercero. El mensaje del servidor se devuelve tal cual porque es
- * justamente el dato que el ADMIN necesita para corregir ("535 auth failed",
- * "ENOTFOUND", "self-signed certificate"...).
- */
-export async function enviarCorreoPrueba(destinatario: string): Promise<ResultadoPruebaCorreoDTO> {
-  const inicio = Date.now();
-
-  try {
-    await verificarConexion();
-    await enviarCorreo({
-      para: destinatario,
-      asunto: 'AGUARD — prueba de configuracion de correo',
-      texto: [
-        'Este es un correo de prueba enviado desde el panel de AGUARD.',
-        '',
-        'Si lo estas leyendo, el servidor SMTP configurado en Configuracion > Sistema funciona.',
-        `Enviado el ${new Date().toLocaleString('es-PY')}.`,
-      ].join('\n'),
-    });
-  } catch (err) {
-    // Un error de configuracion incompleta ya viene como AppError desde
-    // `email.service`; ese se deja pasar tal cual (es 400, no 502).
-    if (err instanceof BadRequestError) {
-      throw err;
-    }
-    // Falta la clave maestra: la contrasena guardada no se puede descifrar. Es un
-    // problema de nuestra configuracion, no del servidor de correo.
-    if (err instanceof ClaveCifradoAusenteError) {
-      throw new BadRequestError(err.message);
-    }
-    const detalle = err instanceof Error ? err.message : 'error desconocido';
-    // Se audita tambien el fallo: un envio de prueba manda un correo real a una
-    // direccion que eligio un usuario, y el motivo del rechazo es lo que despues
-    // explica por que el canal estuvo caido.
-    registrarAuditoria({
-      accion: 'CONFIGURACION_SISTEMA_CORREO_PRUEBA',
-      entidadId: NOTIFICACION_ID,
-      descripcion: `Intento enviar un correo de prueba a ${destinatario} y fallo`,
-      exito: false,
-      metadatos: { destinatario, detalle, duracionMs: Date.now() - inicio },
-    });
-    throw new BadGatewayError(`El servidor de correo rechazo el envio: ${detalle}`);
-  }
-
-  const duracionMs = Date.now() - inicio;
-
-  registrarAuditoria({
-    accion: 'CONFIGURACION_SISTEMA_CORREO_PRUEBA',
-    entidadId: NOTIFICACION_ID,
-    descripcion: `Envio un correo de prueba a ${destinatario}`,
-    metadatos: { destinatario, duracionMs },
-  });
-
-  return { destinatario, duracionMs };
 }

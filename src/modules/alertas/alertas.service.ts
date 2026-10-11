@@ -113,7 +113,7 @@ export async function sincronizarAlerta(u: UbicacionAlerta, params: ParametrosGe
       },
     });
 
-    // `void`: no se espera la entrega. Un SMTP lento o una URL caida no pueden
+    // `void`: no se espera la entrega. Un proveedor de correo lento o una URL caida no pueden
     // sumarse al tiempo del pipeline post-reporte, y `emitir` nunca tira.
     void emitir(contextoAlertaCreada(datosWebhook(creada, u)));
 
@@ -235,7 +235,7 @@ export async function cambiarEstadoAlerta(
   });
 
   // Fuera de la transaccion: el aviso no debe poder abortar el cambio de estado ni
-  // mantener la transaccion abierta mientras se habla con un SMTP o una URL.
+  // mantener la transaccion abierta mientras se habla con el proveedor de correo o una URL.
   void notificarCambioEstado(actualizada, alerta.estado, usuarioId, observacion ?? null);
 
   // El `CambioEstadoAlerta` de la transaccion es la trazabilidad del DOMINIO (lo

@@ -21,7 +21,7 @@ import { aplicarPlantilla, htmlATextoPlano } from './webhooks.plantillas';
  * MOTOR DE ENTREGA. Resuelve que reglas aplican a un evento y las ejecuta.
  *
  * Regla de oro: **nunca tira**. Se lo llama desde el pipeline post-reporte y desde
- * el cambio de estado de una alerta; que una URL este caida o que el SMTP rechace
+ * el cambio de estado de una alerta; que una URL este caida o que el proveedor de correo rechace
  * no puede romper el flujo del ciudadano ni la operacion del analista. Todo fallo
  * se registra como `EntregaWebhook` con `exito: false` y se sigue.
  *
@@ -362,9 +362,9 @@ export async function emitir(ctx: ContextoEvento): Promise<void> {
       return;
     }
 
-    // En serie y no en paralelo: el camino CORREO abre una conexion SMTP por envio
-    // y varios a la vez contra el mismo servidor es la forma mas rapida de que te
-    // empiece a limitar. El volumen esperado (unas pocas reglas) no lo justifica.
+    // En serie y no en paralelo: la API de correo limita pedidos por segundo y
+    // varios a la vez son la forma mas rapida de que empiece a rechazar. El volumen
+    // esperado (unas pocas reglas) no justifica paralelizar.
     for (const regla of aplicables) {
       await ejecutarRegla(regla, { ...ctx, variables: { ...ctx.variables, regla: regla.nombre } });
     }

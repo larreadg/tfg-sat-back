@@ -26,6 +26,7 @@ Además de las cadenas de Supabase, revisar en `.env`:
 
 - `CORS_ORIGIN`: la URL pública del front.
 - Secretos JWT, `OPENAI_API_KEY`, `TURNSTILE_SECRET` (el real, no el de prueba) y `CONFIG_ENCRYPTION_KEY`.
+- `RESEND_API_KEY` y `RESEND_FROM` (un remitente de un dominio verificado en Resend; sin la key no salen correos).
 - `WEBHOOKS_PERMITIR_RED_PRIVADA=false`.
 
 `docker-compose.yml` ya fija lo que depende de estar en un contenedor (`USE_HTTPS=false`, `HOST`, `PORT`, carpetas, `TRUST_PROXY`, `TZ`), y esos valores pisan los del `.env`.

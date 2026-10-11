@@ -3,7 +3,11 @@ import { prisma } from '../../config/prisma';
 import { env } from '../../config/env';
 import { BadRequestError, NotFoundError } from '../../shared/utils/errors';
 import { cifrar, ClaveCifradoAusenteError } from '../../shared/utils/crypto';
-import { parsearDestinatarios } from '../../shared/services/email.service';
+import {
+  correoDisponible,
+  parsearDestinatarios,
+  remitentePorDefecto,
+} from '../../shared/services/email.service';
 import { definicionAccion, definicionEvento } from './webhooks.eventos';
 import { ContextoEvento, ejecutarRegla, etiquetaNivel } from './webhooks.despachador';
 import { registrarAuditoria } from '../auditoria/auditoria.registro';
@@ -67,19 +71,12 @@ function serializarEntrega(entrega: {
  *
  * Es la diferencia entre un panel que avisa y uno que te deja descubrir el problema
  * recien cuando se perdio una alerta real: una regla de correo perfecta es inutil si
- * el SMTP esta apagado, y el usuario no tiene por que saber que eso se configura en
- * otra pantalla.
+ * el servidor no tiene con que mandar correos.
  */
-function calcularAdvertencia(
-  regla: { accion: AccionWebhook; destinatarios: string; url: string },
-  smtp: { smtpHabilitado: boolean; remitenteEfectivo: string },
-): string | null {
+function calcularAdvertencia(regla: { accion: AccionWebhook; destinatarios: string; url: string }): string | null {
   if (regla.accion === AccionWebhook.CORREO) {
-    if (!smtp.smtpHabilitado) {
-      return 'El envio de correos esta deshabilitado en Configuracion > Sistema: esta regla no va a enviar nada.';
-    }
-    if (!smtp.remitenteEfectivo) {
-      return 'Falta definir el remitente de los correos: sin eso no se puede enviar el aviso.';
+    if (!correoDisponible()) {
+      return 'El envio de correos no esta disponible en este servidor: esta regla no va a enviar nada.';
     }
     if (parsearDestinatarios(regla.destinatarios).length === 0) {
       return 'La regla no tiene destinatarios.';
@@ -93,10 +90,7 @@ function calcularAdvertencia(
   return null;
 }
 
-function serializarRegla(
-  regla: ReglaConAutores & { entregas?: EntregaWebhookDTO[] },
-  smtp: { smtpHabilitado: boolean; remitenteEfectivo: string },
-): ReglaWebhookDTO {
+function serializarRegla(regla: ReglaConAutores & { entregas?: EntregaWebhookDTO[] }): ReglaWebhookDTO {
   return {
     id: regla.id,
     nombre: regla.nombre,
@@ -109,7 +103,7 @@ function serializarRegla(
     asunto: regla.asunto,
     cuerpoCorreo: regla.cuerpoCorreo,
     url: regla.url,
-    // El secreto de firma se colapsa a un booleano, igual que la contrasena SMTP.
+    // El secreto de firma se colapsa a un booleano: entra por el POST/PUT y no sale.
     tieneSecretoFirma: Boolean(regla.secretoFirma),
     cuerpoHttp: regla.cuerpoHttp,
     // Las cabeceras salen SIN el valor: es una credencial.
@@ -117,28 +111,12 @@ function serializarRegla(
       nombre: cabecera.nombre,
       tieneValor: Boolean(cabecera.valor),
     })),
-    advertencia: calcularAdvertencia(regla, smtp),
+    advertencia: calcularAdvertencia(regla),
     ultimaEntrega: regla.entregas?.[0] ?? null,
     autor: autor(regla.usuarioCreacion),
     editor: autor(regla.usuarioActualizacion),
     fechaCreacion: regla.fechaCreacion,
     fechaActualizacion: regla.fechaActualizacion,
-  };
-}
-
-/**
- * Estado del transporte, que hace falta para calcular `advertencia`. Se lee una vez
- * por request y se propaga, en vez de una consulta por regla.
- */
-async function leerContextoSmtp(): Promise<{ smtpHabilitado: boolean; remitenteEfectivo: string }> {
-  const config = await prisma.configuracionNotificacion.findUnique({
-    where: { id: NOTIFICACION_ID },
-    select: { smtpHabilitado: true, remitenteCorreo: true, smtpUsuario: true },
-  });
-
-  return {
-    smtpHabilitado: config?.smtpHabilitado ?? false,
-    remitenteEfectivo: config?.remitenteCorreo || config?.smtpUsuario || '',
   };
 }
 
@@ -180,16 +158,15 @@ export async function obtenerRemitente(): Promise<RemitenteDTO> {
   return {
     remitenteNombre: config?.remitenteNombre ?? '',
     remitenteCorreo: config?.remitenteCorreo ?? '',
-    remitenteEfectivo: config?.remitenteCorreo || config?.smtpUsuario || '',
-    smtpHabilitado: config?.smtpHabilitado ?? false,
-    smtpUsuario: config?.smtpUsuario ?? '',
+    remitenteEfectivo: config?.remitenteCorreo || remitentePorDefecto(),
+    remitentePorDefecto: remitentePorDefecto(),
+    correoDisponible: correoDisponible(),
   };
 }
 
 /**
- * Escribe SOLO las columnas `remitente*` de `ConfiguracionNotificacion`. Las
- * columnas `smtp*` son del modulo de configuracion: ver el comentario del modelo en
- * `schema.prisma`. Tocarlas desde aca pisaria el tab Sistema.
+ * Escribe las columnas `remitente*` de `ConfiguracionNotificacion`, la fila unica
+ * que guarda la identidad de los correos salientes.
  */
 export async function guardarRemitente(
   input: ActualizarRemitenteBody,
@@ -337,7 +314,7 @@ export async function listarReglas(params: ListarReglasQuery): Promise<Resultado
     ...(params.activa !== undefined ? { activa: params.activa } : {}),
   };
 
-  const [filas, total, smtp] = await Promise.all([
+  const [filas, total] = await Promise.all([
     prisma.reglaWebhook.findMany({
       where,
       include: {
@@ -351,31 +328,25 @@ export async function listarReglas(params: ListarReglasQuery): Promise<Resultado
       take: limit,
     }),
     prisma.reglaWebhook.count({ where }),
-    leerContextoSmtp(),
   ]);
 
   return {
-    data: filas.map((fila) =>
-      serializarRegla({ ...fila, entregas: fila.entregas.map(serializarEntrega) }, smtp),
-    ),
+    data: filas.map((fila) => serializarRegla({ ...fila, entregas: fila.entregas.map(serializarEntrega) })),
     meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
   };
 }
 
 export async function obtenerRegla(id: number): Promise<ReglaWebhookDTO> {
-  const [regla, smtp] = await Promise.all([
-    prisma.reglaWebhook.findUnique({
-      where: { id },
-      include: { ...INCLUDE_AUTORES, entregas: { orderBy: { fechaCreacion: 'desc' }, take: 1 } },
-    }),
-    leerContextoSmtp(),
-  ]);
+  const regla = await prisma.reglaWebhook.findUnique({
+    where: { id },
+    include: { ...INCLUDE_AUTORES, entregas: { orderBy: { fechaCreacion: 'desc' }, take: 1 } },
+  });
 
   if (!regla) {
     throw new NotFoundError('La regla no existe.');
   }
 
-  return serializarRegla({ ...regla, entregas: regla.entregas.map(serializarEntrega) }, smtp);
+  return serializarRegla({ ...regla, entregas: regla.entregas.map(serializarEntrega) });
 }
 
 export async function crearRegla(input: CrearReglaBody, usuarioId: number): Promise<ReglaWebhookDTO> {
@@ -407,7 +378,7 @@ export async function crearRegla(input: CrearReglaBody, usuarioId: number): Prom
     });
   });
 
-  const dto = serializarRegla({ ...creada, entregas: [] }, await leerContextoSmtp());
+  const dto = serializarRegla({ ...creada, entregas: [] });
 
   registrarAuditoria({
     accion: 'WEBHOOK_CREAR',
@@ -437,7 +408,7 @@ export async function actualizarRegla(
   const datos = datosDeRegla(input);
   const usaFirma = definicionAccion(input.accion).campos.includes('secretoFirma');
 
-  // Mismo contrato de tres estados que la contrasena SMTP: ausente = conservar,
+  // Contrato de tres estados: ausente = conservar,
   // null = borrar, string = reemplazar. Y si la accion dejo de usar firma, se
   // limpia, para que no quede un secreto huerfano en la fila.
   let secretoFirma: string | null | undefined;
@@ -472,10 +443,7 @@ export async function actualizarRegla(
     });
   });
 
-  const dto = serializarRegla(
-    { ...actualizada, entregas: actualizada.entregas.map(serializarEntrega) },
-    await leerContextoSmtp(),
-  );
+  const dto = serializarRegla({ ...actualizada, entregas: actualizada.entregas.map(serializarEntrega) });
 
   registrarAuditoria({
     accion: 'WEBHOOK_EDITAR',

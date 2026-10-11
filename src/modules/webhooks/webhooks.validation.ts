@@ -92,7 +92,7 @@ const baseReglaSchema = z.object({
   // Accion HTTP
   url: urlWebhookSchema,
   /**
-   * Tres estados, igual que la contrasena SMTP: ausente = conservar el guardado,
+   * Tres estados: ausente = conservar el guardado,
    * `null` = borrarlo (manda sin firmar), string = reemplazarlo. La API nunca lo
    * devuelve, asi que el panel no puede reenviarlo.
    */
@@ -245,7 +245,8 @@ export const listarEntregasQuerySchema = z.object({
 
 /**
  * Remitente global de los correos. `remitenteCorreo` acepta vacio: significa
- * "usar el usuario SMTP", que es lo que varios servidores exigen igual.
+ * "usar el remitente por defecto del servidor" (`RESEND_FROM`). Si se completa,
+ * tiene que ser de un dominio verificado en Resend o el envio se rechaza.
  */
 export const actualizarRemitenteSchema = z.object({
   remitenteNombre: z.string().trim().max(120).optional().default(''),

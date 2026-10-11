@@ -330,6 +330,9 @@ export const ACCIONES = {
     etiqueta: 'Nueva version de los parametros de criticidad',
     grupo: 'Configuracion',
   },
+  // Historicas: el transporte SMTP ya no se configura desde el panel (el correo sale
+  // por Resend) y nada las emite. Siguen en el catalogo para que las filas viejas
+  // de la bitacora conserven su etiqueta y se puedan filtrar.
   CONFIGURACION_SISTEMA_EDITAR: {
     accion: 'configuracion_sistema.editar',
     operacion: 'ACTUALIZAR',

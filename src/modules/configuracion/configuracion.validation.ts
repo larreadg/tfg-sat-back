@@ -218,42 +218,5 @@ export const versionIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
-// --- Transporte SMTP (`ConfiguracionNotificacion`) ---------------------------
-
-/**
- * Body de `PUT /admin/configuracion/notificaciones`. SOLO TRANSPORTE: con que
- * servidor se manda. El remitente vive en `/webhooks/remitente` y los
- * destinatarios en cada `ReglaWebhook`, porque son decisiones de otra naturaleza
- * (y de otro momento) que la de apuntar a un servidor SMTP.
- *
- * `smtpContrasena` es OPCIONAL y eso es parte del contrato, no un descuido: la
- * API nunca devuelve la contrasena guardada, asi que el panel no puede
- * reenviarla. Omitirla = "dejar la que ya esta". Mandar `null` = "borrarla"
- * (servidor SMTP sin autenticacion). Mandar un string = reemplazarla.
- *
- * El host solo es obligatorio si `smtpHabilitado` es true: guardar la config a
- * medio cargar con el canal apagado tiene que poder hacerse.
- */
-export const actualizarNotificacionSchema = z
-  .object({
-    smtpHabilitado: z.boolean(),
-    smtpHost: z.string().trim().max(255).optional().default(''),
-    smtpPuerto: z.number().int().min(1).max(65535).optional().default(587),
-    smtpSeguridad: z.enum(['NINGUNA', 'STARTTLS', 'SSL_TLS']).optional().default('STARTTLS'),
-    smtpUsuario: z.string().trim().max(255).optional().default(''),
-    smtpContrasena: z.string().min(1).max(255).nullable().optional(),
-  })
-  .refine((config) => !config.smtpHabilitado || config.smtpHost.length > 0, {
-    message: 'Con el envio de correos habilitado hay que indicar la direccion del servidor de correo.',
-    path: ['smtpHost'],
-  });
-
-/** Body del envio de prueba. El destinatario no se guarda en ningun lado. */
-export const probarNotificacionSchema = z.object({
-  destinatario: z.string().trim().email('Indica un correo valido para la prueba.'),
-});
-
 export type ActualizarConfiguracionBody = z.infer<typeof actualizarConfiguracionSchema>;
 export type VersionesQuery = z.infer<typeof versionesQuerySchema>;
-export type ActualizarNotificacionBody = z.infer<typeof actualizarNotificacionSchema>;
-export type ProbarNotificacionBody = z.infer<typeof probarNotificacionSchema>;

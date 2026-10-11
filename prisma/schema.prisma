@@ -519,34 +519,18 @@ model ConfiguracionCriticidad {
   fechaActualizacion     DateTime           @updatedAt
 }
 
-/// Como sale un correo del sistema. FILA UNICA (`id` siempre 1): no se versiona
-/// como `ConfiguracionCriticidad` porque ningun dato historico depende de ella.
+/// Identidad con la que sale un correo del sistema. FILA UNICA (`id` siempre 1):
+/// no se versiona como `ConfiguracionCriticidad` porque ningun dato historico
+/// depende de ella. Se edita desde la pantalla Webhooks (`/webhooks/remitente`).
 ///
-/// Tiene DOS GRUPOS DE COLUMNAS CON DUENOS DISTINTOS, y por eso dos endpoints
-/// escriben esta misma fila tocando columnas disjuntas:
-///   - transporte (`smtp*`)      -> tab Configuracion > Sistema, `/configuracion/notificaciones`
-///   - identidad (`remitente*`)  -> pantalla Webhooks,          `/webhooks/remitente`
-/// La razon es que el transporte es infraestructura y el remitente es la cara
-/// visible de las notificaciones: se configuran en momentos distintos y por
-/// gente que piensa en cosas distintas.
-///
-/// `smtpSecreto` guarda la contrasena SMTP CIFRADA con AES-256-GCM
-/// (`shared/utils/crypto.ts`, formato `aesgcm:iv:tag:ciphertext`), nunca en
-/// claro, y la API NO la devuelve en ninguna respuesta: solo informa si existe.
+/// El TRANSPORTE no vive aca: el correo sale por la API de Resend con
+/// `RESEND_API_KEY` (env). Ver `shared/services/email.service.ts`.
 model ConfiguracionNotificacion {
   id                     Int      @id @default(1)
-  smtpHabilitado         Boolean  @default(false)
-  smtpHost               String   @default("")
-  smtpPuerto             Int      @default(587)
-  /// NINGUNA | STARTTLS | SSL_TLS. Decide `secure` e `ignoreTLS` de nodemailer.
-  smtpSeguridad          String   @default("STARTTLS")
-  smtpUsuario            String   @default("")
-  /// Cifrado AES-256-GCM. `null` = SMTP sin autenticacion.
-  smtpSecreto            String?
-  /// Nombre visible del From. Se edita en la pantalla Webhooks, no en Sistema.
+  /// Nombre visible del From.
   remitenteNombre        String   @default("")
-  /// Correo del From. Si queda vacio se usa `smtpUsuario` (varios servidores
-  /// exigen que el From sea la cuenta autenticada, asi que es un default sensato).
+  /// Correo del From. Si queda vacio se usa `RESEND_FROM`. Tiene que ser de un
+  /// dominio verificado en Resend.
   remitenteCorreo        String   @default("")
   usuarioActualizacionId Int?
   usuarioActualizacion   Usuario? @relation("ConfiguracionNotificacionUsuarioActualizacion", fields: [usuarioActualizacionId], references: [id])

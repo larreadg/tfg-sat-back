@@ -42,6 +42,8 @@ interface EnvConfig {
   geocodingIdioma: string;
   geocodingTimeoutMs: number;
   configEncryptionKey: string;
+  resendApiKey: string;
+  resendFrom: string;
   webhooksPermitirRedPrivada: boolean;
 }
 
@@ -163,11 +165,18 @@ export const env: EnvConfig = {
   geocodingIdioma: process.env.GEOCODING_IDIOMA || 'es',
   geocodingTimeoutMs: getEnvInt('GEOCODING_TIMEOUT_MS', 5000),
   // Clave maestra con la que `shared/utils/crypto.ts` cifra los secretos que el
-  // ADMIN configura desde el panel (hoy: la contrasena SMTP). NO es obligatoria
+  // ADMIN configura desde el panel (hoy: secretos de firma y valores de cabeceras
+  // de las reglas de webhook). NO es obligatoria
   // para arrancar, a proposito: sin ella la app levanta igual y solo falla, con
   // mensaje claro, al intentar guardar o usar uno de esos secretos. Si se pierde
   // o se rota, lo ya guardado no se puede descifrar y hay que volver a cargarlo.
   configEncryptionKey: process.env.CONFIG_ENCRYPTION_KEY || '',
+  // Correo saliente via Resend. Sin API key la app arranca igual y el canal de
+  // correo queda apagado (las reglas de correo lo avisan en el panel). `RESEND_FROM`
+  // es el From cuando Webhooks no define remitente; tiene que ser de un dominio
+  // verificado en Resend (hoy `larreadg.dev`).
+  resendApiKey: process.env.RESEND_API_KEY || '',
+  resendFrom: process.env.RESEND_FROM || 'aguard@larreadg.dev',
   // Un usuario con `webhook.editar` elige una URL que el SERVIDOR visita, asi que
   // por defecto se bloquean los destinos en rango privado/loopback (SSRF: metadatos
   // de la nube, servicios internos). Poner en `true` SOLO en desarrollo, para poder
