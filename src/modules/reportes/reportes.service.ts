@@ -105,67 +105,66 @@ export async function guardarRespuestas(
       },
     });
 
-    const idsCreados: number[] = [];
+    // Todo en lotes, no una fila por pregunta: contra el pooler de Supabase cada
+    // consulta es una ida y vuelta de red, y el bucle anterior (dos INSERT por
+    // pregunta) hacia ~20 dentro de la transaccion. Asi son 6, sin importar
+    // cuantas preguntas tenga la encuesta.
+    const preguntasRespondidas = encuesta.preguntas
+      .map((encuestaPregunta) => encuestaPregunta.pregunta)
+      .filter((pregunta) => pregunta.tipo !== TipoPregunta.FOTO || urlsFotos.length > 0);
 
-    for (const encuestaPregunta of encuesta.preguntas) {
-      const pregunta = encuestaPregunta.pregunta;
+    const respuestas = await tx.respuesta.createManyAndReturn({
+      data: preguntasRespondidas.map((pregunta) => ({
+        canal,
+        encuestaId: encuesta.id,
+        usuarioCiudadanoId: origen.usuarioCiudadanoId,
+        reporteId: reporte.id,
+        preguntaId: pregunta.id,
+        latitud: input.latitud,
+        longitud: input.longitud,
+      })),
+      select: { id: true, preguntaId: true },
+    });
 
-      if (pregunta.tipo === TipoPregunta.FOTO) {
-        if (urlsFotos.length === 0) {
-          continue;
-        }
+    // Postgres no garantiza que RETURNING respete el orden del VALUES, asi que se
+    // empareja por `preguntaId` (unico dentro de un reporte), no por posicion.
+    const respuestaIdPorPregunta = new Map(respuestas.map((r) => [r.preguntaId, r.id]));
 
-        const respuesta = await tx.respuesta.create({
-          data: {
-            canal,
-            encuestaId: encuesta.id,
-            usuarioCiudadanoId: origen.usuarioCiudadanoId,
-            reporteId: reporte.id,
-            preguntaId: pregunta.id,
-            latitud: input.latitud,
-            longitud: input.longitud,
-          },
-        });
+    const opciones = preguntasRespondidas
+      .filter((pregunta) => pregunta.tipo !== TipoPregunta.FOTO)
+      .flatMap((pregunta) =>
+        (respuestasPorPreguntaId.get(pregunta.id)!.preguntaOpcionIds ?? []).map((preguntaOpcionId) => ({
+          respuestaId: respuestaIdPorPregunta.get(pregunta.id)!,
+          preguntaOpcionId,
+        })),
+      );
+    if (opciones.length > 0) {
+      await tx.respuestaOpcion.createMany({ data: opciones });
+    }
 
-        await tx.respuestaArchivo.createMany({
-          data: urlsFotos.map((url, indice) => ({
-            respuestaId: respuesta.id,
-            url,
-            orden: indice,
-          })),
-        });
-
-        idsCreados.push(respuesta.id);
-        continue;
-      }
-
-      const item = respuestasPorPreguntaId.get(pregunta.id)!;
-      const opcionIds = item.preguntaOpcionIds ?? [];
-
-      const respuesta = await tx.respuesta.create({
-        data: {
-          canal,
-          encuestaId: encuesta.id,
-          usuarioCiudadanoId: origen.usuarioCiudadanoId,
-          reporteId: reporte.id,
-          preguntaId: pregunta.id,
-          latitud: input.latitud,
-          longitud: input.longitud,
-        },
-      });
-
-      await tx.respuestaOpcion.createMany({
-        data: opcionIds.map((preguntaOpcionId) => ({ respuestaId: respuesta.id, preguntaOpcionId })),
-      });
-
-      idsCreados.push(respuesta.id);
+    const archivosFoto = preguntasRespondidas
+      .filter((pregunta) => pregunta.tipo === TipoPregunta.FOTO)
+      .flatMap((pregunta) =>
+        urlsFotos.map((url, indice) => ({
+          respuestaId: respuestaIdPorPregunta.get(pregunta.id)!,
+          url,
+          orden: indice,
+        })),
+      );
+    if (archivosFoto.length > 0) {
+      await tx.respuestaArchivo.createMany({ data: archivosFoto });
     }
 
     await tx.evaluacionIa.create({
       data: { reporteId: reporte.id },
     });
 
-    return { reporteId: reporte.id, codigoPublico: reporte.codigoPublico, respuestaIds: idsCreados };
+    return {
+      reporteId: reporte.id,
+      codigoPublico: reporte.codigoPublico,
+      // En el orden de la encuesta, como antes.
+      respuestaIds: preguntasRespondidas.map((pregunta) => respuestaIdPorPregunta.get(pregunta.id)!),
+    };
   });
 
   // El actor es el CIUDADANO. En el canal WEB sale del contexto de la request
