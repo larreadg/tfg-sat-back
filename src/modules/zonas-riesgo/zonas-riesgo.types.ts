@@ -15,6 +15,24 @@ export interface ZonaRiesgoDTO {
   fechaActualizacion: string;
 }
 
+/**
+ * La malla de riesgo base, lista para pintar. Las celdas viajan tal cual estan
+ * guardadas (zlib + base64, ver `malla-riesgo.formato.ts`): son ~25 KB, y el front
+ * las colorea con la misma paleta que las zonas dibujadas.
+ */
+export interface MallaRiesgoDTO {
+  nombre: string;
+  fuente: string;
+  generada: string;
+  resolucionMetros: number;
+  limites: { minLat: number; maxLat: number; minLng: number; maxLng: number };
+  ancho: number;
+  alto: number;
+  /** Fila por fila desde el norte, filas espaciadas en Web Mercator. 0 = sin dato, 1..5 = `tramos[i - 1]`. */
+  celdas: string;
+  tramos: { desde: number; hasta: number; criticidad: CriticidadZona; puntajeF5: number }[];
+}
+
 /** Lo minimo que el motor de criticidad necesita para evaluar F5. */
 export interface ZonaParaF5 {
   id: number;

@@ -1,6 +1,8 @@
 import { Request, Response as ExpressResponse, NextFunction } from 'express';
 import * as zonasRiesgoService from './zonas-riesgo.service';
 import { Response as ApiResponse } from '../../shared/utils/response';
+import { NotFoundError } from '../../shared/utils/errors';
+import { mallaParaMapa } from './malla-riesgo.service';
 import {
   ActualizarZonaRiesgoBody,
   CrearZonaRiesgoBody,
@@ -12,6 +14,18 @@ export async function listar(req: Request, res: ExpressResponse, next: NextFunct
     const filtros = req.query as unknown as ListarZonasRiesgoQuery;
     const zonas = await zonasRiesgoService.listarZonas(filtros);
     res.status(200).json(ApiResponse.success(200, zonas, 'Zonas de riesgo obtenidas correctamente.'));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function obtenerMalla(_req: Request, res: ExpressResponse, next: NextFunction): Promise<void> {
+  try {
+    const malla = mallaParaMapa();
+    if (!malla) {
+      throw new NotFoundError('No hay una malla de riesgo cargada.');
+    }
+    res.status(200).json(ApiResponse.success(200, malla, 'Malla de riesgo obtenida correctamente.'));
   } catch (err) {
     next(err);
   }

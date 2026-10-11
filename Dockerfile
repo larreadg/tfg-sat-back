@@ -42,6 +42,9 @@ COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node prisma ./prisma
 COPY --chown=node:node package.json ./
+# Malla de riesgo base, ya convertida (`npm run malla:importar`). Solo el JSON: el
+# .tif de origen no hace falta para correr.
+COPY --chown=node:node data/malla-riesgo/malla-riesgo.json ./data/malla-riesgo/malla-riesgo.json
 COPY --chown=node:node docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 # Las carpetas se crean aca, con dueno `node`, para que los volumenes con

@@ -3,6 +3,7 @@ import { prisma } from '../../config/prisma';
 import { registrarAuditoria } from '../auditoria/auditoria.registro';
 import { puntoEnBoundingBox, puntoEnPoligono } from '../../shared/utils/poligono';
 import { PUNTAJE_F5_POR_CRITICIDAD, zonasActivasParaF5 } from '../zonas-riesgo/zonas-riesgo.service';
+import { criticidadEnMalla, hayMallaRiesgo } from '../zonas-riesgo/malla-riesgo.service';
 import {
   combinarFactores,
   evaluarReglas,
@@ -229,18 +230,21 @@ function puntajeF1(cantidad: number, tablaF1: TablaF1): number {
 /** F4 = riesgoScore / divisor (ERS §5.2). Null si la IA no dio score. */
 /**
  * F5: mapa de riesgo (ERS §5.1). Sale de la UBICACION del reporte, no del
- * cuestionario.
+ * cuestionario. El mapa son dos capas: la malla de riesgo base (fija, sale de un
+ * raster) y las zonas dibujadas a mano.
  *
- *   sin ninguna zona activa cargada -> null (no participa, se renormaliza)
- *   con zonas, pero el punto cae fuera de todas -> 0
- *   con zonas, el punto cae adentro -> el puntaje de la zona (SIN_RIESGO=1 .. CRITICA=5)
+ *   sin malla y sin ninguna zona activa -> null (no participa, se renormaliza)
+ *   hay mapa, pero el punto cae fuera de la malla y de todas las zonas -> 0
+ *   el punto cae en la malla y/o en zonas -> el puntaje MAS ALTO (SIN_RIESGO=1 .. CRITICA=5)
  *
- * Si el punto cae en varias zonas superpuestas gana LA MAS ALTA: agregar una zona
- * al mapa nunca puede bajarle la criticidad a un reporte que ya estaba cubierto.
+ * Gana la mas alta entre zonas superpuestas, y la malla entra en esa misma
+ * comparacion: agregar una zona nunca puede bajarle la criticidad a un reporte que
+ * ya estaba cubierto, y la malla funciona como piso que una zona solo puede subir.
  *
  * `null` (sin mapa) y `0` (fuera del mapa) son deliberadamente distintos: el
  * primero dice "no se", y se renormaliza; el segundo dice "se, y no hay riesgo
- * mapeado aca", y entra al promedio tirando hacia abajo.
+ * mapeado aca", y entra al promedio tirando hacia abajo. Con malla cargada el mapa
+ * nunca esta vacio, asi que fuera de su cobertura (ej. Carapegua) F5 vale 0.
  *
  * Tolerante a fallos, igual que la geocodificacion: si la consulta falla, F5 queda
  * `null` y el reporte se calcula con los demas factores en vez de no calcularse.
@@ -248,11 +252,12 @@ function puntajeF1(cantidad: number, tablaF1: TablaF1): number {
 async function calcularF5(latitud: number, longitud: number): Promise<number | null> {
   try {
     const zonas = await zonasActivasParaF5();
-    if (zonas.length === 0) {
+    if (zonas.length === 0 && !hayMallaRiesgo()) {
       return null;
     }
 
-    let puntaje = 0;
+    const enMalla = criticidadEnMalla(latitud, longitud);
+    let puntaje = enMalla ? PUNTAJE_F5_POR_CRITICIDAD[enMalla] : 0;
     for (const zona of zonas) {
       // El bbox descarta la mayoria de las zonas con cuatro comparaciones, antes
       // del ray casting que es O(vertices).

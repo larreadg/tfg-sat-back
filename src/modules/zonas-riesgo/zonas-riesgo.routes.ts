@@ -21,6 +21,16 @@ router.get(
   zonasRiesgoController.listar,
 );
 
+// La malla de riesgo base (la zona "por defecto", que sale de un raster). Solo
+// lectura: es fija, no tiene PATCH ni DELETE. Va ANTES de `/:id` para que
+// "malla" no se interprete como un id.
+router.get(
+  '/malla',
+  requireAuth,
+  requirePermiso(PERMISOS.ZONAS_RIESGO_VER),
+  zonasRiesgoController.obtenerMalla,
+);
+
 router.get(
   '/:id',
   requireAuth,
