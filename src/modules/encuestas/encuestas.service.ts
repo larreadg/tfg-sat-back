@@ -1,3 +1,4 @@
+import { TipoPregunta } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { NotFoundError } from '../../shared/utils/errors';
 import { EncuestaConPreguntasDTO } from './encuestas.types';
@@ -61,12 +62,31 @@ export function cargarEncuestaActiva(encuestaId?: number) {
  * (Telegram) para armar el paso de fotos sin traerse toda la encuesta. Si no
  * hay version activa devuelve el default del modelo (1..3): el envio va a
  * fallar despues igual, pero el bot no se rompe al pedir la foto.
+ *
+ * `ayuda` es la aclaracion de la pregunta de fotos (como sacarlas): la web la
+ * muestra debajo del paso y el bot la agrega al pedido.
  */
-export async function obtenerConfigFotosActiva(): Promise<{ fotosMin: number; fotosMax: number }> {
+export async function obtenerConfigFotosActiva(): Promise<{
+  fotosMin: number;
+  fotosMax: number;
+  ayuda: string | null;
+}> {
   const encuesta = await prisma.encuesta.findFirst({
     where: { activo: true },
     orderBy: { version: 'desc' },
-    select: { fotosMin: true, fotosMax: true },
+    select: {
+      fotosMin: true,
+      fotosMax: true,
+      preguntas: {
+        where: { pregunta: { tipo: TipoPregunta.FOTO } },
+        take: 1,
+        select: { pregunta: { select: { ayuda: true } } },
+      },
+    },
   });
-  return { fotosMin: encuesta?.fotosMin ?? 1, fotosMax: encuesta?.fotosMax ?? 3 };
+  return {
+    fotosMin: encuesta?.fotosMin ?? 1,
+    fotosMax: encuesta?.fotosMax ?? 3,
+    ayuda: encuesta?.preguntas[0]?.pregunta.ayuda ?? null,
+  };
 }

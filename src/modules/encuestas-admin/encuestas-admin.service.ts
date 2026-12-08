@@ -154,6 +154,12 @@ async function exigirPreguntaEditable(preguntaId: number): Promise<void> {
   }
 }
 
+/** La pregunta de fotos de una version ya cargada, para usarla de plantilla. */
+function preguntaFotoDe(encuesta: EncuestaDetalle): { texto: string; ayuda: string | null } | undefined {
+  const foto = encuesta.preguntas.find((ep) => ep.pregunta.tipo === TipoPregunta.FOTO)?.pregunta;
+  return foto ? { texto: foto.texto, ayuda: foto.ayuda } : undefined;
+}
+
 async function siguienteVersion(tx: Prisma.TransactionClient): Promise<number> {
   const maximo = await tx.encuesta.aggregate({ _max: { version: true } });
   return (maximo._max.version ?? 0) + 1;
@@ -262,11 +268,17 @@ async function codigosDePreguntasDe(tx: Prisma.TransactionClient, encuestaId: nu
  * Toda version tiene que tener su paso de fotos: la foto no es opcional, es
  * parte del reporte. Si la definicion no trae una pregunta FOTO, se agrega al
  * final en vez de rechazar el pedido.
+ *
+ * `plantilla` es la pregunta de fotos de la version de la que se parte. El editor
+ * del panel no manda la pregunta de fotos (no se edita ahi), asi que sin esto cada
+ * version guardada desde el panel la recreaba con el texto por defecto y SIN su
+ * aclaracion, que es la que le dice al ciudadano como sacar una foto util.
  */
 async function asegurarPreguntaFoto(
   tx: Prisma.TransactionClient,
   encuestaId: number,
   usuarioId: number,
+  plantilla?: { texto: string; ayuda: string | null },
 ): Promise<void> {
   const yaTiene = await tx.encuestaPregunta.findFirst({
     where: { encuestaId, pregunta: { tipo: TipoPregunta.FOTO } },
@@ -279,7 +291,13 @@ async function asegurarPreguntaFoto(
   const orden = ((await tx.encuestaPregunta.aggregate({ where: { encuestaId }, _max: { orden: true } }))._max.orden ?? -1) + 1;
   const preguntaId = await crearPreguntaConOpciones(
     tx,
-    { texto: TEXTO_PREGUNTA_FOTO, codigo: CODIGO_PREGUNTA_FOTO, ayuda: null, tipo: TipoPregunta.FOTO, opciones: [] },
+    {
+      texto: plantilla?.texto ?? TEXTO_PREGUNTA_FOTO,
+      codigo: CODIGO_PREGUNTA_FOTO,
+      ayuda: plantilla?.ayuda ?? null,
+      tipo: TipoPregunta.FOTO,
+      opciones: [],
+    },
     usuarioId,
     await codigosDePreguntasDe(tx, encuestaId),
   );
@@ -415,7 +433,7 @@ export async function crearVersionDesde(origenId: number, input: CrearVersionBod
       });
     }
 
-    await asegurarPreguntaFoto(tx, creada.id, usuarioId);
+    await asegurarPreguntaFoto(tx, creada.id, usuarioId, preguntaFotoDe(origen));
     return creada.id;
   });
 
@@ -801,7 +819,9 @@ export async function reemplazarContenido(id: number, input: ReemplazarContenido
       });
     }
 
-    await asegurarPreguntaFoto(tx, id, usuarioId);
+    // `encuesta` se cargo antes de borrar el contenido: su pregunta de fotos ya no
+    // existe en la base, pero sirve de plantilla.
+    await asegurarPreguntaFoto(tx, id, usuarioId, preguntaFotoDe(encuesta));
   });
 
   const dto = await detalleSerializado(id);

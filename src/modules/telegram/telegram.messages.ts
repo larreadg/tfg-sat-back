@@ -65,7 +65,7 @@ export const AYUDA =
   '• Respondes unas preguntas tocando los botones. Contestá solo lo que puedas ver: no hace ' +
   'falta probar, oler ni tocar el agua ("No lo probé" y "No lo noté" son respuestas válidas).\n' +
   '• Podes volver a la pregunta anterior con el boton "Atras".\n' +
-  '• Al final compartis tu ubicacion y, opcionalmente, una foto del agua.\n' +
+  '• Al final compartis tu ubicacion y al menos una foto del agua: sin foto no se puede tomar el reporte.\n' +
   '• Revisas un resumen y confirmas el envio.\n\n' +
   'Comandos:\n' +
   '/start - iniciar o reiniciar la encuesta\n' +
@@ -94,12 +94,14 @@ export const RECORDAR_UBICACION =
  * Paso de fotos. La cantidad la define la version activa de la encuesta: la
  * foto NO es opcional, por eso el texto pide y no sugiere.
  */
-export function pedirFotoTxt(min: number, max: number): string {
+export function pedirFotoTxt(min: number, max: number, ayuda: string | null = null): string {
   const pedido =
     min === 1
       ? `enviame al menos una foto del agua (hasta ${max})`
       : `enviame al menos ${min} fotos del agua (hasta ${max})`;
-  return `📷 Necesito ver el agua para analizar el reporte: ${pedido}. Cuando termines toca "✅ Listo".`;
+  // Misma forma que la aclaracion de las preguntas de opcion (ver mas abajo).
+  const aclaracion = ayuda ? `\n\nℹ️ ${ayuda}` : '';
+  return `📷 Necesito ver el agua para analizar el reporte: ${pedido}. Cuando termines toca "✅ Listo".${aclaracion}`;
 }
 
 export function recordarFotoTxt(min: number): string {
@@ -271,7 +273,7 @@ export function mensajeReporteAnterior(fecha: Date, lineas: string[]): string {
     'Hola de nuevo 👋\n\n' +
     `El ${formatearFecha(fecha)} ya nos enviaste este reporte:\n\n` +
     `${detalle}\n\n` +
-    '¿Es por lo mismo? Si es asi, te pido la ubicacion de ahora (y una foto si queres) y lo reenviamos. ' +
+    '¿Es por lo mismo? Si es asi, te pido la ubicacion de ahora y una foto del agua, y lo reenviamos.' +
     'Si es otra cosa, empezamos un reporte nuevo.'
   );
 }

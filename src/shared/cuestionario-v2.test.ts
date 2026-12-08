@@ -41,13 +41,14 @@ interface PreguntaSeed {
 
 const { PREGUNTAS: PREGUNTAS_V1 } = require_('../../prisma/seed-encuesta-agua.ts') as { PREGUNTAS: PreguntaSeed[] };
 const { CONFIG_V1 } = require_('../../prisma/seed-config-criticidad.ts') as { CONFIG_V1: { puntajes: PuntajesConfig } };
-const { PREGUNTAS_V2, REGLAS_V2, REGLAS_ESPECIALES_V2, construirPuntajesV2 } = require_(
+const { PREGUNTAS_V2, REGLAS_V2, REGLAS_ESPECIALES_V2, construirPuntajesV2, esConfiguracionV2 } = require_(
   '../../prisma/seed-cuestionario-v2.ts',
 ) as {
   PREGUNTAS_V2: PreguntaSeed[];
   REGLAS_V2: ReglaPuntaje[];
   REGLAS_ESPECIALES_V2: PuntajesConfig['reglasEspeciales'];
   construirPuntajesV2: (base: PuntajesConfig) => PuntajesConfig;
+  esConfiguracionV2: (puntajes: unknown) => boolean;
 };
 
 const PUNTAJES_V2 = construirPuntajesV2(CONFIG_V1.puntajes);
@@ -256,4 +257,21 @@ test('RN-12: escuela suma 0,5 y el espacio publico no suma', () => {
   const plaza = evaluarReglasEspeciales(respuestas({ LUGAR_REPORTE: 'ESPACIO_PUBLICO' }), PUNTAJES_V2.reglasEspeciales);
   assert.equal(escuela.sumaCriticidad, 0.5);
   assert.equal(plaza.sumaCriticidad, 0);
+});
+
+test('seed v2: reconoce su propia configuracion para no crear ni reactivar otra', () => {
+  assert.ok(esConfiguracionV2(PUNTAJES_V2));
+  // Una copia que pasa por JSON (como sale del jsonb) se sigue reconociendo.
+  assert.ok(esConfiguracionV2(JSON.parse(JSON.stringify(PUNTAJES_V2))));
+  // Los cambios en F1, F4 o F5 no la vuelven otra: se heredan de la base.
+  assert.ok(esConfiguracionV2({ ...PUNTAJES_V2, f1: { tabla: [{ max: null, valor: 5 }] } }));
+
+  assert.equal(esConfiguracionV2(CONFIG_V1.puntajes), false);
+  assert.equal(esConfiguracionV2(null), false);
+  // Un puntaje de F2 cambiado desde el panel es una version distinta (posterior).
+  const ajustada = structuredClone(PUNTAJES_V2);
+  const color = ajustada.reglas.find((regla) => regla.preguntaCodigo === 'AGUA_COLOR');
+  assert.ok(color);
+  color.opciones.OSCURA = 5;
+  assert.equal(esConfiguracionV2(ajustada), false);
 });

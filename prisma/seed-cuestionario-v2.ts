@@ -23,7 +23,10 @@ const prisma = new PrismaClient();
  *  - Lo que la v2 trae nuevo de verdad son `AGUA_OLOR` (P-08) y `AGUA_SERVICIO` (P-09).
  *
  * Idempotente: correrlo dos veces no crea una v3. Si la v2 ya tiene reportes, no
- * toca su contenido.
+ * toca su contenido. Y si despues de la v2 ya hay versiones posteriores (de la
+ * encuesta o de la configuracion, creadas desde el panel), no activa nada ni crea
+ * otra configuracion: volver a correrlo no puede deshacer lo que se cambio despues.
+ * Es la misma guarda que tiene `seed-config-criticidad.ts` con la v1.
  *
  * Uso:
  *   npm run seed:v2 -- [--correo-admin=admin@sat.local] [--sin-activar]
@@ -378,6 +381,23 @@ function jsonEstable(valor) {
   return JSON.stringify(valor);
 }
 
+/**
+ * Si unos `puntajes` son los de la v2: mismas reglas F2/F3, mismos modos y mismas
+ * reglas especiales. F1, F4 y F5 no cuentan, porque se heredan de la base.
+ */
+function esConfiguracionV2(puntajes) {
+  if (!puntajes || typeof puntajes !== 'object') {
+    return false;
+  }
+  const reglas = (puntajes.reglas ?? []).filter((regla) => regla.factor === 'f2' || regla.factor === 'f3');
+  const factores = { f2: puntajes.factores?.f2, f3: puntajes.factores?.f3 };
+  return (
+    jsonEstable(reglas) === jsonEstable(REGLAS_V2) &&
+    jsonEstable(factores) === jsonEstable(FACTORES_V2) &&
+    jsonEstable(puntajes.reglasEspeciales ?? []) === jsonEstable(REGLAS_ESPECIALES_V2)
+  );
+}
+
 function obtenerArgumento(nombre) {
   const prefijo = `--${nombre}=`;
   const conValor = process.argv.find((argumento) => argumento.startsWith(prefijo));
@@ -449,6 +469,12 @@ async function sembrarContenido(tx, encuestaId, usuarioId) {
   }
 }
 
+/** Hay una version de la encuesta posterior a la v2 (creada desde el panel). */
+async function hayEncuestaPosterior(tx, encuesta) {
+  const posterior = await tx.encuesta.findFirst({ where: { version: { gt: encuesta.version } }, select: { id: true } });
+  return posterior !== null;
+}
+
 async function sembrarEncuestaV2(tx, usuarioId) {
   const existente = await tx.encuesta.findFirst({
     where: { nombre: ENCUESTA_V2.nombre },
@@ -495,20 +521,37 @@ async function sembrarEncuestaV2(tx, usuarioId) {
 }
 
 /**
- * Crea la configuracion v2 como version nueva (las versiones son inmutables).
- * Si la activa ya tiene exactamente estos puntajes, no crea otra.
+ * Busca la configuracion v2 ya sembrada (la mas nueva con esos puntajes) y si hay
+ * versiones posteriores a ella. `existente` es null la primera vez.
  */
-async function sembrarConfiguracionV2(tx, usuarioId, activar) {
+async function buscarConfiguracionV2(tx) {
+  const versiones = await tx.configuracionCriticidad.findMany({ orderBy: { version: 'desc' } });
+  const existente = versiones.find((version) => esConfiguracionV2(version.puntajes)) ?? null;
+  const posterior = existente !== null && versiones[0].id !== existente.id;
+  return { existente, posterior };
+}
+
+/**
+ * Crea la configuracion v2 como version nueva (las versiones son inmutables).
+ * Si ya existe, no crea otra: a lo sumo la activa (p. ej. si la primera corrida
+ * fue con `--sin-activar`).
+ */
+async function sembrarConfiguracionV2(tx, usuarioId, activar, existente) {
+  if (existente) {
+    if (activar && !existente.activa) {
+      await tx.configuracionCriticidad.updateMany({ where: { id: { not: existente.id } }, data: { activa: false } });
+      await tx.configuracionCriticidad.update({ where: { id: existente.id }, data: { activa: true } });
+    }
+    console.log(`La configuracion v2 del cuestionario ya existe (v${existente.version}): no se crea otra.`);
+    return existente;
+  }
+
   const activa = await tx.configuracionCriticidad.findFirst({ where: { activa: true }, orderBy: { version: 'desc' } });
   if (!activa) {
     throw new Error('No hay configuracion de criticidad activa: corré primero `npm run seed:config`.');
   }
 
   const puntajes = construirPuntajesV2(activa.puntajes);
-  if (jsonEstable(activa.puntajes) === jsonEstable(puntajes)) {
-    console.log(`La configuracion activa (v${activa.version}) ya es la v2 del cuestionario: no se crea otra.`);
-    return activa;
-  }
 
   const maxima = await tx.configuracionCriticidad.aggregate({ _max: { version: true } });
   const creada = await tx.configuracionCriticidad.create({
@@ -537,19 +580,29 @@ async function sembrarConfiguracionV2(tx, usuarioId, activar) {
 }
 
 async function main() {
-  const activar = !process.argv.includes('--sin-activar');
+  const pidioActivar = !process.argv.includes('--sin-activar');
 
   const resultado = await prisma.$transaction(
     async (tx) => {
       const usuarioId = await obtenerUsuarioId(tx);
       const encuesta = await sembrarEncuestaV2(tx, usuarioId);
-      const configuracion = await sembrarConfiguracionV2(tx, usuarioId, activar);
+      const config = await buscarConfiguracionV2(tx);
+
+      // Encuesta y configuracion se activan juntas o ninguna (ver arriba): si
+      // cualquiera de las dos ya tiene una version posterior, no se activa nada.
+      const posterior = config.posterior || (await hayEncuestaPosterior(tx, encuesta));
+      const activar = pidioActivar && !posterior;
+      if (pidioActivar && posterior) {
+        console.log('Hay versiones posteriores a la v2 (encuesta o configuracion): no se reactiva la v2.');
+      }
+
+      const configuracion = await sembrarConfiguracionV2(tx, usuarioId, activar, config.existente);
 
       if (activar) {
         await tx.encuesta.updateMany({ where: { id: { not: encuesta.id }, activo: true }, data: { activo: false } });
         await tx.encuesta.update({ where: { id: encuesta.id }, data: { activo: true } });
       }
-      return { encuesta, configuracion };
+      return { encuesta, configuracion, activar };
     },
     // Son ~60 inserts: el default de 5 s queda justo contra una base remota.
     { timeout: 30000 },
@@ -557,8 +610,12 @@ async function main() {
 
   console.log(`Encuesta "${resultado.encuesta.nombre}" (version ${resultado.encuesta.version}, id ${resultado.encuesta.id}).`);
   console.log(`Configuracion de criticidad v${resultado.configuracion.version} (id ${resultado.configuracion.id}).`);
-  console.log(activar ? 'Las dos quedaron ACTIVAS.' : 'Quedaron como borrador (--sin-activar): activalas desde el panel.');
-  console.log('Los ciudadanos que tenian la pantalla de reporte abierta tienen que recargarla.');
+  if (resultado.activar) {
+    console.log('Las dos quedaron ACTIVAS.');
+    console.log('Los ciudadanos que tenian la pantalla de reporte abierta tienen que recargarla.');
+  } else {
+    console.log('No se activo nada: lo que este activo sigue igual.');
+  }
 }
 
 module.exports = {
@@ -568,6 +625,7 @@ module.exports = {
   REGLAS_V2,
   REGLAS_ESPECIALES_V2,
   construirPuntajesV2,
+  esConfiguracionV2,
 };
 
 if (require.main === module) {

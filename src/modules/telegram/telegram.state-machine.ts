@@ -441,14 +441,14 @@ async function procesarUbicacion(
  */
 async function enviarPasoFoto(chatId: number, convo: TelegramConversacion): Promise<void> {
   const fotos = leerParcial(convo).fotoFileIds ?? [];
-  const { fotosMin, fotosMax } = await obtenerConfigFotosActiva();
+  const { fotosMin, fotosMax, ayuda } = await obtenerConfigFotosActiva();
   // "Listo" recien aparece cuando se alcanzo el minimo exigido por la version.
   const { message_id } =
     fotos.length > 0
       ? await sendMessage(chatId, M.fotosCargadasTxt(fotos.length, fotosMin, fotosMax), {
           replyMarkup: fotos.length >= fotosMin ? M.tecladoFotoListo() : M.tecladoFoto(fotosMin),
         })
-      : await sendMessage(chatId, M.pedirFotoTxt(fotosMin, fotosMax), { replyMarkup: M.tecladoFoto(fotosMin) });
+      : await sendMessage(chatId, M.pedirFotoTxt(fotosMin, fotosMax, ayuda), { replyMarkup: M.tecladoFoto(fotosMin) });
   await guardarConvo(chatId, { messageId: message_id });
 }
 
