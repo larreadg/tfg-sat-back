@@ -88,6 +88,11 @@ export const PERMISOS = {
    * bitacora muestra la actividad de todos los usuarios del panel.
    */
   AUDITORIA_VER: 'auditoria.ver',
+
+  // Laboratorio (Fase 5). ADMIN todo; ORGANISMO ve y carga (no elimina).
+  MUESTRAS_LABORATORIO_VER: 'muestra_laboratorio.ver',
+  MUESTRAS_LABORATORIO_CREAR: 'muestra_laboratorio.crear',
+  MUESTRAS_LABORATORIO_ELIMINAR: 'muestra_laboratorio.eliminar',
 } as const;
 
 export type Permiso = (typeof PERMISOS)[keyof typeof PERMISOS];

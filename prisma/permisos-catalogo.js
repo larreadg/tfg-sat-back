@@ -65,6 +65,23 @@ const PERMISOS_EXTRA = [
     nombre: 'reporte.exportar',
     descripcion: 'Permite descargar el CSV anonimizado de reportes para analisis externo.',
   },
+  /**
+   * Laboratorio (Fase 5). Sin `editar`: una muestra cargada mal se elimina y se
+   * vuelve a cargar, asi la bitacora guarda las dos versiones. Por eso no entra
+   * en el cartesiano de `RECURSOS_DOMINIO`.
+   */
+  {
+    nombre: 'muestra_laboratorio.ver',
+    descripcion: 'Permite ver las muestras de laboratorio de una alerta y la guia de parametros de calidad.',
+  },
+  {
+    nombre: 'muestra_laboratorio.crear',
+    descripcion: 'Permite cargar muestras y resultados de laboratorio en una alerta.',
+  },
+  {
+    nombre: 'muestra_laboratorio.eliminar',
+    descripcion: 'Permite eliminar una muestra de laboratorio cargada por error.',
+  },
   {
     nombre: 'auditoria.ver',
     descripcion: 'Permite consultar la bitacora de auditoria del sistema.',
@@ -88,6 +105,9 @@ const ORGANISMO_PERMISOS = [
   'encuesta.ver',
   'zona_riesgo.ver',
   'alerta.seguimiento',
+  // Fase 5: quien inspecciona carga lo que mandó a analizar. Eliminar, no.
+  'muestra_laboratorio.ver',
+  'muestra_laboratorio.crear',
 ];
 
 /** Todos los permisos del catalogo: cartesiano + extras. */

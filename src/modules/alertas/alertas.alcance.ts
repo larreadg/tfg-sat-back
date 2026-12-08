@@ -6,7 +6,7 @@ import { asegurarAlcanceAlerta } from './alertas.service';
  * Barrera de B3.6: un usuario que pertenece a un organismo solo opera las alertas
  * derivadas a ese organismo (detalle, estado y todo el seguimiento). Va DESPUES de
  * `requireAuth`/`requirePermiso`/`validate` en cada ruta que nombra una alerta, o
- * un hijo suyo (adjunto, tarea) por su propio id.
+ * un hijo suyo (adjunto, tarea, muestra de laboratorio) por su propio id.
  *
  * Si el hijo no existe deja pasar: el controller ya responde 404 por su cuenta.
  */
@@ -39,6 +39,15 @@ export const alcanceAdjunto = alcance(async (req) => {
     select: { alertaId: true },
   });
   return adjunto?.alertaId ?? null;
+});
+
+/** Rutas `/admin/muestras-laboratorio/:muestraId` (Fase 5). */
+export const alcanceMuestra = alcance(async (req) => {
+  const muestra = await prisma.muestraLaboratorio.findUnique({
+    where: { id: Number(req.params.muestraId) },
+    select: { alertaId: true },
+  });
+  return muestra?.alertaId ?? null;
 });
 
 /** Rutas `/admin/tareas-alerta/:tareaId`. */

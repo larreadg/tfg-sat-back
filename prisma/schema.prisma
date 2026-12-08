@@ -188,6 +188,7 @@ model Usuario {
   tareasAlertaCreadas                     TareaAlerta[]               @relation("TareaAlertaUsuarioCreacion")
   tareasAlertaResponsable                 TareaAlerta[]               @relation("TareaAlertaResponsable")
   tareasAlertaCompletadas                 TareaAlerta[]               @relation("TareaAlertaCompletadaPor")
+  muestrasLaboratorioCreadas              MuestraLaboratorio[]        @relation("MuestraLaboratorioUsuarioCreacion")
   auditoriaLogs                           AuditoriaLog[]              @relation("AuditoriaLogUsuario")
   organismosCreados                       Organismo[]                 @relation("OrganismoUsuarioCreacion")
   organismosActualizados                  Organismo[]                 @relation("OrganismoUsuarioActualizacion")
@@ -632,6 +633,7 @@ model Alerta {
   comentarios           ComentarioAlerta[]
   adjuntos              AdjuntoAlerta[]
   tareas                TareaAlerta[]
+  muestrasLaboratorio   MuestraLaboratorio[]
   fechaCreacion         DateTime               @default(now())
   fechaActualizacion    DateTime               @updatedAt
 
@@ -1106,4 +1108,95 @@ model AuditoriaLog {
   @@index([usuarioId, fecha])
   @@index([entidad, entidadId])
   @@index([operacion, fecha])
+}
+
+// ---------------------------------------------------------------------------
+// Laboratorio y normativa (Fase 5)
+// ---------------------------------------------------------------------------
+
+/// Seccion del Anexo III del Reglamento de Calidad del ERSSAN.
+enum SeccionAnexoCalidad {
+  /// A: aceptabilidad para el consumidor (calidad organoleptica).
+  A
+  /// B: componentes que afectan a la salud.
+  B
+  /// C: componentes bacteriologicos basicos.
+  C
+}
+
+enum TipoParametroCalidad {
+  FISICO
+  QUIMICO
+  MICROBIOLOGICO
+}
+
+/// Catalogo FIJO de los limites del Anexo III del Reglamento de Calidad en la
+/// Prestacion del Servicio para Permisionarios (ERSSAN), que reglamenta la Ley
+/// 1614/2000. Se siembra en la migracion, transcripto a mano del PDF oficial, y
+/// el panel solo lo lee: es normativa citada, no configuracion.
+///
+/// `limiteTexto` y `recomendadoTexto` son el texto TAL CUAL figura en la tabla
+/// ("6,5 a 8,5", "Aceptable", "PHs +/- 1"); `limiteMin`/`limiteMax` son la
+/// version numerica con la que se evalua un resultado. Un parametro
+/// `cualitativo` no tiene limite numerico: el resultado se carga como
+/// aceptable / no aceptable.
+model ParametroCalidad {
+  id               Int                  @id @default(autoincrement())
+  codigo           String               @unique
+  nombre           String
+  seccion          SeccionAnexoCalidad
+  /// Subtitulo de la tabla ("Caracteristicas fisicas", "Metodo membrana filtrante").
+  grupo            String
+  tipo             TipoParametroCalidad
+  unidad           String?
+  limiteMin        Decimal?             @db.Decimal(12, 4)
+  limiteMax        Decimal?             @db.Decimal(12, 4)
+  limiteTexto      String
+  /// Columna "Limite recomendado" (Guias OPS/OMS), tal cual figura.
+  recomendadoTexto String
+  frecuencia       String
+  /// Nota al pie que el reglamento asocia a la fila.
+  observacion      String?
+  cualitativo      Boolean              @default(false)
+  /// False para filas que son un criterio ESTADISTICO anual (p. ej. coliformes
+  /// totales "3 UFC en el 95% de las muestras") y no se evaluan en una muestra.
+  admiteResultado  Boolean              @default(true)
+  orden            Int
+  norma            String
+  resultados       ResultadoParametro[]
+}
+
+/// Muestra de agua analizada por un laboratorio en el marco de una alerta.
+/// No se edita: si se cargo mal se elimina y se vuelve a cargar (auditado).
+model MuestraLaboratorio {
+  id                Int                  @id @default(autoincrement())
+  alertaId          Int
+  alerta            Alerta               @relation(fields: [alertaId], references: [id], onDelete: Cascade)
+  /// Fecha de calendario de la toma (`@db.Date`, como `TareaAlerta.fechaVencimiento`).
+  fechaMuestra      DateTime             @db.Date
+  puntoMuestreo     String
+  laboratorio       String
+  observacion       String?
+  resultados        ResultadoParametro[]
+  usuarioCreacionId Int
+  usuarioCreacion   Usuario              @relation("MuestraLaboratorioUsuarioCreacion", fields: [usuarioCreacionId], references: [id])
+  fechaCreacion     DateTime             @default(now())
+
+  @@index([alertaId])
+}
+
+/// Valor medido de un parametro en una muestra. "Cumple" NO se guarda: se deriva
+/// contra el catalogo, asi una correccion del catalogo corrige la lectura.
+model ResultadoParametro {
+  id          Int                @id @default(autoincrement())
+  muestraId   Int
+  muestra     MuestraLaboratorio @relation(fields: [muestraId], references: [id], onDelete: Cascade)
+  parametroId Int
+  parametro   ParametroCalidad   @relation(fields: [parametroId], references: [id])
+  /// Parametros numericos.
+  valor       Decimal?           @db.Decimal(12, 4)
+  /// Parametros cualitativos (sabor y olor, pH de plantas).
+  aceptable   Boolean?
+
+  @@unique([muestraId, parametroId])
 }

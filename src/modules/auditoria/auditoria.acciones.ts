@@ -308,6 +308,20 @@ export const ACCIONES = {
     etiqueta: 'Baja de tarea de alerta',
     grupo: 'Seguimiento de alertas',
   },
+  MUESTRA_LABORATORIO_CREAR: {
+    accion: 'muestra_laboratorio.crear',
+    operacion: 'CREAR',
+    entidad: 'MuestraLaboratorio',
+    etiqueta: 'Carga de muestra de laboratorio',
+    grupo: 'Seguimiento de alertas',
+  },
+  MUESTRA_LABORATORIO_ELIMINAR: {
+    accion: 'muestra_laboratorio.eliminar',
+    operacion: 'ELIMINAR',
+    entidad: 'MuestraLaboratorio',
+    etiqueta: 'Baja de muestra de laboratorio',
+    grupo: 'Seguimiento de alertas',
+  },
 
   // --- Mapa de riesgo ---
   ZONA_RIESGO_CREAR: {

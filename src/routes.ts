@@ -7,6 +7,11 @@ import reporteCiudadanoRoutes from './modules/reportes/reportes.routes';
 import reportesAdminRoutes from './modules/reportes-admin/reportes-admin.routes';
 import configuracionRoutes from './modules/configuracion/configuracion.routes';
 import webhooksRoutes from './modules/webhooks/webhooks.routes';
+import {
+  muestrasDeAlertaRouter,
+  muestrasLaboratorioRouter,
+  parametrosCalidadRouter,
+} from './modules/laboratorio/laboratorio.routes';
 import alertasRoutes, {
   adjuntosAlertaRouter,
   tareasAlertaRouter,
@@ -35,6 +40,9 @@ router.use('/admin/alertas', alertasRoutes);
 // `preguntasAdminRouter`): asi la URL no llega a tres niveles de anidacion.
 router.use('/admin/adjuntos-alerta', adjuntosAlertaRouter);
 router.use('/admin/tareas-alerta', tareasAlertaRouter);
+router.use('/admin/alertas/:id/muestras-laboratorio', muestrasDeAlertaRouter);
+router.use('/admin/muestras-laboratorio', muestrasLaboratorioRouter);
+router.use('/admin/parametros-calidad', parametrosCalidadRouter);
 router.use('/admin/puntos-criticos', puntosCriticosRoutes);
 router.use('/admin/mapa', mapaRoutes);
 router.use('/admin/zonas-riesgo', zonasRiesgoRoutes);
