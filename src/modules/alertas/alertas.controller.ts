@@ -6,7 +6,8 @@ import { AlertaIdParam, CambiarEstadoBody, ListarAlertasQuery } from './alertas.
 export async function listar(req: Request, res: ExpressResponse, next: NextFunction): Promise<void> {
   try {
     const filtros = req.query as unknown as ListarAlertasQuery;
-    const { items, page, pageSize, total, totalPages } = await alertasService.listarAlertas(filtros);
+    const organismoId = await alertasService.organismoDelUsuario(req.usuario!.usuarioId);
+    const { items, page, pageSize, total, totalPages } = await alertasService.listarAlertas(filtros, organismoId);
 
     res.status(200).json(
       ApiResponse.success(200, items, 'Alertas obtenidas correctamente.', {
@@ -39,7 +40,7 @@ export async function cambiarEstado(
 ): Promise<void> {
   try {
     const { id } = req.params as unknown as AlertaIdParam;
-    const { estadoNuevo, observacion, resultadoVerificacion } = req.body as CambiarEstadoBody;
+    const { estadoNuevo, observacion, resultadoVerificacion, organismoId } = req.body as CambiarEstadoBody;
 
     const alerta = await alertasService.cambiarEstadoAlerta(
       id,
@@ -47,11 +48,22 @@ export async function cambiarEstado(
       req.usuario!.usuarioId,
       observacion,
       resultadoVerificacion,
+      organismoId,
     );
 
     res.status(200).json(
       ApiResponse.success(200, alerta, 'Estado de la alerta actualizado correctamente.'),
     );
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function derivacionSugerida(req: Request, res: ExpressResponse, next: NextFunction): Promise<void> {
+  try {
+    const { id } = req.params as unknown as AlertaIdParam;
+    const sugerencia = await alertasService.sugerirDerivacionAlerta(id);
+    res.status(200).json(ApiResponse.success(200, sugerencia, 'Derivacion sugerida obtenida correctamente.'));
   } catch (err) {
     next(err);
   }

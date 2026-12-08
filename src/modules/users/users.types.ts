@@ -13,6 +13,7 @@ export const USER_DTO_SELECT = {
   personaId: true,
   persona: { select: { nombres: true, apellidos: true, documento: true } },
   roles: { select: { rol: { select: { id: true, nombre: true } } } },
+  organismo: { select: { id: true, nombre: true, sigla: true } },
   fechaCreacion: true,
   fechaActualizacion: true,
 } as const;
@@ -40,6 +41,11 @@ export interface UserDTO {
   personaId: number;
   persona: PersonaDTO;
   roles: RolResumenDTO[];
+  /**
+   * Organismo al que pertenece (ERSSAN, DIGESA...). Si tiene uno, en Alertas solo
+   * ve las derivadas a ese organismo.
+   */
+  organismo: { id: number; nombre: string; sigla: string } | null;
   fechaCreacion: Date;
   fechaActualizacion: Date;
 }

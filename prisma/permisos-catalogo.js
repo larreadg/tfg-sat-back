@@ -34,6 +34,8 @@ const RECURSOS_DOMINIO = [
   'configuracion_criticidad',
   'configuracion_sistema',
   'webhook',
+  // Organismos destinatarios de las alertas derivadas (Fase 3).
+  'organismo',
 ];
 
 const ACCIONES_BASE = ['ver', 'crear', 'editar', 'eliminar'];

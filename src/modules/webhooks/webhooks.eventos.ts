@@ -18,11 +18,17 @@ import { AccionWebhook, EstadoAlerta, EventoWebhook } from '@prisma/client';
  */
 
 /** Condiciones que una regla puede imponer antes de disparar. */
-export type CondicionWebhook = 'nivelMinimo' | 'estadosDestino';
+export type CondicionWebhook = 'nivelMinimo' | 'estadosDestino' | 'organismos';
 
 /** Campos que una accion necesita para poder ejecutarse. */
 export type CampoAccion =
   | 'destinatarios'
+  /**
+   * Casilla "mandar tambien al correo de contacto del organismo al que se derivo
+   * la alerta". Solo tiene efecto en un evento que admite la condicion
+   * `organismos` (el panel la muestra solo ahi).
+   */
+  | 'enviarAlOrganismo'
   | 'asunto'
   | 'cuerpoCorreo'
   | 'url'
@@ -95,7 +101,7 @@ export const EVENTOS: DefinicionEvento[] = [
     label: 'Alerta cambio de estado',
     descripcion:
       'Un analista movio la alerta de estado: la puso en revision, la derivo, la cerro o la descarto.',
-    condiciones: ['estadosDestino'],
+    condiciones: ['estadosDestino', 'organismos'],
     variables: [
       ...VARIABLES_COMUNES,
       ...VARIABLES_ALERTA,
@@ -108,6 +114,12 @@ export const EVENTOS: DefinicionEvento[] = [
         descripcion: 'Resultado de la verificacion al cerrar o descartar ("no aplica" en los demas cambios)',
         ejemplo: 'Confirmado por inspeccion',
       },
+      {
+        clave: 'organismo',
+        descripcion: 'Organismo al que se derivo la alerta ("sin derivar" si todavia no se derivo)',
+        ejemplo: 'Ente Regulador de Servicios Sanitarios',
+      },
+      { clave: 'organismoSigla', descripcion: 'Sigla de ese organismo', ejemplo: 'ERSSAN' },
     ],
   },
   {
@@ -134,7 +146,7 @@ export const ACCIONES: DefinicionAccion[] = [
     label: 'Enviar un correo',
     descripcion:
       'Manda un correo a las personas que indiques. Hace falta que el envio de correos este habilitado en Configuracion > Sistema.',
-    campos: ['destinatarios', 'asunto', 'cuerpoCorreo'],
+    campos: ['destinatarios', 'enviarAlOrganismo', 'asunto', 'cuerpoCorreo'],
   },
   {
     valor: AccionWebhook.HTTP,

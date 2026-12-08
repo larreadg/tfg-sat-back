@@ -50,7 +50,11 @@ export interface ReglaWebhookDTO {
   activa: boolean;
   nivelMinimo: number | null;
   estadosDestino: EstadoAlerta[];
+  /** Vacio = cualquier organismo (o ninguno). */
+  organismoIds: number[];
   destinatarios: string[];
+  /** Mandar tambien al correo de contacto del organismo derivado. */
+  enviarAlOrganismo: boolean;
   asunto: string;
   /** Plantilla HTML. Vacio = cuerpo autogenerado. */
   cuerpoCorreo: string;

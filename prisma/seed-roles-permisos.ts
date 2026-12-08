@@ -94,7 +94,9 @@ async function main() {
       admin: rolAdmin.nombre,
       organismoPermisos: permisosVer.length,
     };
-  });
+    // Son ~150 upserts en serie: contra Supabase superan los 5 s que Prisma da por
+    // defecto a una transaccion interactiva (P2028). Todo o nada, pero con margen.
+  }, { maxWait: 10_000, timeout: 120_000 });
 
   console.log('Seed de roles/permisos ejecutado correctamente.');
   console.log(`Permisos asegurados: ${resultado.permisos}`);

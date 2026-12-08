@@ -97,6 +97,8 @@ export function contextoAlertaEstadoCambiado(
     analista: string;
     /** Clave del enum (`NO_CONFIRMADO`); la plantilla recibe la etiqueta legible. */
     resultadoVerificacion: ResultadoVerificacion | null;
+    /** A quien esta derivada (se conserva despues de DERIVADA). */
+    organismo: { id: number; nombre: string; sigla: string; correoContacto: string | null } | null;
   },
 ): ContextoEvento {
   const b = base(EventoWebhook.ALERTA_ESTADO_CAMBIADO);
@@ -105,6 +107,8 @@ export function contextoAlertaEstadoCambiado(
     // El nivel no se usa como condicion en este evento, pero va en las variables
     // porque el que recibe el aviso igual quiere saber de que gravedad se habla.
     estadoDestino: cambio.estadoNuevo,
+    organismoId: cambio.organismo?.id ?? null,
+    correoOrganismo: cambio.organismo?.correoContacto ?? null,
     variables: {
       ...b.variables,
       ...variablesAlerta(alerta),
@@ -115,8 +119,21 @@ export function contextoAlertaEstadoCambiado(
       resultadoVerificacion: cambio.resultadoVerificacion
         ? etiquetaResultado(cambio.resultadoVerificacion)
         : 'no aplica',
+      organismo: cambio.organismo?.nombre ?? 'sin derivar',
+      organismoSigla: cambio.organismo?.sigla ?? '',
     },
-    cargaUtil: { ...b.cargaUtil, alerta, cambio },
+    // El correo de contacto NO va en la carga util: es para el despachador, no
+    // para los sistemas a los que se avisa.
+    cargaUtil: {
+      ...b.cargaUtil,
+      alerta,
+      cambio: {
+        ...cambio,
+        organismo: cambio.organismo
+          ? { id: cambio.organismo.id, nombre: cambio.organismo.nombre, sigla: cambio.organismo.sigla }
+          : null,
+      },
+    },
   };
 }
 

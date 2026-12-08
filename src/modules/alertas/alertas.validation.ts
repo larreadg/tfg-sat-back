@@ -15,6 +15,11 @@ export const listarAlertasQuerySchema = z.object({
   nivel: z.coerce.number().int().min(0).max(3).optional(),
   desde: z.coerce.date().optional(),
   hasta: z.coerce.date().optional(),
+  /**
+   * Alertas derivadas a un organismo. Un usuario QUE PERTENECE a un organismo no
+   * elige: el servicio le fija el suyo y este filtro se ignora (B3.6).
+   */
+  organismoId: z.coerce.number().int().positive().optional(),
 });
 
 export const alertaIdParamSchema = z.object({
@@ -31,6 +36,8 @@ export const cambiarEstadoBodySchema = z.object({
   // Obligatorio al pasar a CERRADA o DESCARTADA, prohibido en las demas. Que
   // valores admite cada estado lo resuelve el servicio (`RESULTADOS_POR_ESTADO`).
   resultadoVerificacion: z.nativeEnum(ResultadoVerificacion).optional(),
+  // Obligatorio al pasar a DERIVADA (a quien se deriva), prohibido en las demas.
+  organismoId: z.number().int().positive().optional(),
 });
 
 export type ListarAlertasQuery = z.infer<typeof listarAlertasQuerySchema>;

@@ -14,6 +14,7 @@ import alertasRoutes, {
 import puntosCriticosRoutes from './modules/puntos-criticos/puntos-criticos.routes';
 import mapaRoutes from './modules/mapa/mapa.routes';
 import zonasRiesgoRoutes from './modules/zonas-riesgo/zonas-riesgo.routes';
+import organismosRoutes from './modules/organismos/organismos.routes';
 import analisisRoutes from './modules/analisis/analisis.routes';
 import auditoriaRoutes from './modules/auditoria/auditoria.routes';
 import { rolesRouter, permisosRouter } from './modules/roles/roles.routes';
@@ -37,6 +38,7 @@ router.use('/admin/tareas-alerta', tareasAlertaRouter);
 router.use('/admin/puntos-criticos', puntosCriticosRoutes);
 router.use('/admin/mapa', mapaRoutes);
 router.use('/admin/zonas-riesgo', zonasRiesgoRoutes);
+router.use('/admin/organismos', organismosRoutes);
 router.use('/admin/analisis', analisisRoutes);
 router.use('/admin/auditoria', auditoriaRoutes);
 router.use('/admin/roles', rolesRouter);

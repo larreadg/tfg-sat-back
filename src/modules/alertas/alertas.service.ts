@@ -15,6 +15,7 @@ import {
   AlertaListItemDTO,
   AlertaReporteDTO,
   AlertasListadoDTO,
+  DerivacionSugeridaDTO,
   OrigenAlerta,
   UbicacionAlerta,
 } from './alertas.types';
@@ -22,6 +23,9 @@ import { ListarAlertasQuery } from './alertas.validation';
 import { resumirSeguimiento } from './alertas.seguimiento.service';
 import { emitir } from '../webhooks/webhooks.despachador';
 import { registrarAuditoria } from '../auditoria/auditoria.registro';
+import { organismoActivo, resumenOrganismo } from '../organismos/organismos.service';
+import { ReporteParaDerivar, sugerirDerivacion } from '../organismos/organismos.derivacion';
+import { CODIGO_PREGUNTA_FUENTE } from '../../shared/fuente-agua';
 import {
   contextoAlertaCreada,
   contextoAlertaEscalada,
@@ -210,6 +214,7 @@ export async function cambiarEstadoAlerta(
   usuarioId: number,
   observacion?: string,
   resultadoVerificacion?: ResultadoVerificacion,
+  organismoId?: number,
 ) {
   const alerta = await prisma.alerta.findUnique({ where: { id: alertaId } });
   if (!alerta) {
@@ -239,11 +244,28 @@ export async function cambiarEstadoAlerta(
   } else if (resultadoVerificacion) {
     throw new BadRequestError('El resultado de la verificacion solo se indica al cerrar o descartar la alerta.');
   }
+  // Derivar es derivar A ALGUIEN (B3.3): sin organismo la alerta quedaria
+  // "derivada" sin que nadie la tenga, y el organismo no la veria (B3.6).
+  let organismo: { id: number; nombre: string; sigla: string } | null = null;
+  if (estadoNuevo === EstadoAlerta.DERIVADA) {
+    if (!organismoId) {
+      throw new BadRequestError('Para derivar la alerta indica a que organismo.');
+    }
+    organismo = await organismoActivo(organismoId);
+  } else if (organismoId) {
+    throw new BadRequestError('El organismo solo se indica al derivar la alerta.');
+  }
 
   const actualizada = await prisma.$transaction(async (tx) => {
     const resultado = await tx.alerta.update({
       where: { id: alertaId },
-      data: { estado: estadoNuevo, resultadoVerificacion: resultadoVerificacion ?? null },
+      data: {
+        estado: estadoNuevo,
+        resultadoVerificacion: resultadoVerificacion ?? null,
+        // Solo DERIVADA lo cambia. En los demas estados se conserva: una alerta
+        // derivada a DIGESA y despues cerrada sigue siendo "de DIGESA".
+        ...(organismo && { organismoId: organismo.id }),
+      },
     });
     await tx.cambioEstadoAlerta.create({
       data: {
@@ -253,6 +275,7 @@ export async function cambiarEstadoAlerta(
         usuarioId,
         observacion: observacion ?? null,
         resultadoVerificacion: resultadoVerificacion ?? null,
+        organismoId: organismo?.id ?? null,
       },
     });
     return resultado;
@@ -271,7 +294,11 @@ export async function cambiarEstadoAlerta(
     entidadId: alertaId,
     descripcion: `Paso la alerta #${alertaId} de "${etiquetaEstado(alerta.estado)}" a "${etiquetaEstado(estadoNuevo)}"`,
     datosPrevios: { estado: alerta.estado },
-    datosNuevos: { estado: estadoNuevo, resultadoVerificacion: resultadoVerificacion ?? null },
+    datosNuevos: {
+      estado: estadoNuevo,
+      resultadoVerificacion: resultadoVerificacion ?? null,
+      ...(organismo && { organismoId: organismo.id, organismo: organismo.sigla }),
+    },
     // La observacion es texto libre que escribio el analista: es parte de la
     // decision y por eso se guarda, saneada como todo lo demas.
     metadatos: { observacion: observacion ?? null, nivel: alerta.nivel },
@@ -295,13 +322,14 @@ async function notificarCambioEstado(
     resultadoVerificacion: ResultadoVerificacion | null;
     reporteId: number | null;
     puntoCriticoId: number | null;
+    organismoId: number | null;
   },
   estadoAnterior: EstadoAlerta,
   usuarioId: number,
   observacion: string | null,
 ): Promise<void> {
   try {
-    const [usuario, reporte, punto] = await Promise.all([
+    const [usuario, reporte, punto, organismo] = await Promise.all([
       prisma.usuario.findUnique({
         where: { id: usuarioId },
         select: { persona: { select: { nombres: true, apellidos: true } } },
@@ -323,6 +351,12 @@ async function notificarCambioEstado(
         ? prisma.puntoCritico.findUnique({
             where: { id: alerta.puntoCriticoId },
             select: { latitudCentro: true, longitudCentro: true },
+          })
+        : Promise.resolve(null),
+      alerta.organismoId
+        ? prisma.organismo.findUnique({
+            where: { id: alerta.organismoId },
+            select: { id: true, nombre: true, sigla: true, correoContacto: true },
           })
         : Promise.resolve(null),
     ]);
@@ -352,6 +386,7 @@ async function notificarCambioEstado(
           observacion,
           analista,
           resultadoVerificacion: alerta.resultadoVerificacion,
+          organismo,
         },
       ),
     );
@@ -360,8 +395,21 @@ async function notificarCambioEstado(
   }
 }
 
-export async function listarAlertas(filtros: ListarAlertasQuery): Promise<AlertasListadoDTO> {
+/**
+ * `organismoDelUsuario`: el organismo al que pertenece quien consulta. Con valor,
+ * solo ve lo derivado a ese organismo y el filtro `organismoId` de la query no
+ * puede ampliarlo (B3.6).
+ */
+export async function listarAlertas(
+  filtros: ListarAlertasQuery,
+  organismoDelUsuario: number | null = null,
+): Promise<AlertasListadoDTO> {
   const where: Prisma.AlertaWhereInput = {};
+  if (organismoDelUsuario !== null) {
+    where.organismoId = organismoDelUsuario;
+  } else if (filtros.organismoId !== undefined) {
+    where.organismoId = filtros.organismoId;
+  }
   if (filtros.estado) {
     where.estado = filtros.estado;
   } else if (filtros.activas) {
@@ -387,6 +435,7 @@ export async function listarAlertas(filtros: ListarAlertasQuery): Promise<Alerta
         puntoCritico: {
           select: { id: true, latitudCentro: true, longitudCentro: true, cantidadReportes: true },
         },
+        organismo: { select: { id: true, nombre: true, sigla: true } },
       },
     }),
   ]);
@@ -400,6 +449,7 @@ export async function listarAlertas(filtros: ListarAlertasQuery): Promise<Alerta
     fechaCreacion: a.fechaCreacion,
     fechaActualizacion: a.fechaActualizacion,
     reporte: a.reporte,
+    organismo: resumenOrganismo(a.organismo),
     puntoCritico: a.puntoCritico,
   }));
 
@@ -432,6 +482,7 @@ export async function obtenerAlertaDetalle(alertaId: number): Promise<AlertaDeta
     include: {
       reporte: { select: { id: true, codigoPublico: true, latitud: true, longitud: true, fechaCreacion: true } },
       puntoCritico: true,
+      organismo: { select: { id: true, nombre: true, sigla: true } },
     },
   });
 
@@ -439,27 +490,10 @@ export async function obtenerAlertaDetalle(alertaId: number): Promise<AlertaDeta
     throw new NotFoundError('No encontramos esa alerta.');
   }
 
-  const params = await obtenerParametrosGeo();
-
-  let origen: OrigenAlerta | null = null;
-  let centro: { latitud: number; longitud: number } | null = null;
-  let radioMetros = params.radioMetros;
-  let ventanaInicio: Date | null = null;
-  let ventanaFin: Date | null = null;
-
-  if (alerta.puntoCritico) {
-    origen = 'PUNTO_CRITICO';
-    centro = { latitud: alerta.puntoCritico.latitudCentro, longitud: alerta.puntoCritico.longitudCentro };
-    radioMetros = alerta.puntoCritico.radioMetros;
-    ventanaInicio = alerta.puntoCritico.ventanaInicio;
-    ventanaFin = alerta.puntoCritico.ventanaFin;
-  } else if (alerta.reporte) {
-    origen = 'REPORTE';
-    centro = { latitud: alerta.reporte.latitud, longitud: alerta.reporte.longitud };
-    ventanaInicio = new Date(alerta.reporte.fechaCreacion.getTime() - params.ventanaDias * MS_POR_DIA);
-    // Hasta la ultima vez que la alerta se toco: la deduplicacion la actualiza.
-    ventanaFin = alerta.fechaActualizacion;
-  }
+  const { origen, centro, radioMetros, ventanaInicio, ventanaFin } = areaDeAlerta(
+    alerta,
+    await obtenerParametrosGeo(),
+  );
 
   const reportes =
     centro && ventanaInicio && ventanaFin
@@ -479,6 +513,7 @@ export async function obtenerAlertaDetalle(alertaId: number): Promise<AlertaDeta
     fechaCreacion: alerta.fechaCreacion,
     fechaActualizacion: alerta.fechaActualizacion,
     seguimiento,
+    organismo: resumenOrganismo(alerta.organismo),
     origen,
     centro,
     radioMetros,
@@ -509,6 +544,160 @@ export async function obtenerAlertaDetalle(alertaId: number): Promise<AlertaDeta
       : null,
     reportes,
   };
+}
+
+interface AreaAlerta {
+  origen: OrigenAlerta | null;
+  centro: { latitud: number; longitud: number } | null;
+  radioMetros: number;
+  ventanaInicio: Date | null;
+  ventanaFin: Date | null;
+}
+
+/**
+ * Centro, radio y ventana del grupo de una alerta:
+ *  - Origen PUNTO_CRITICO: los del propio punto (el grupo que lo consolido).
+ *  - Origen REPORTE: el reporte y los parametros geo vigentes.
+ */
+function areaDeAlerta(
+  alerta: {
+    fechaActualizacion: Date;
+    reporte: { latitud: number; longitud: number; fechaCreacion: Date } | null;
+    puntoCritico: {
+      latitudCentro: number;
+      longitudCentro: number;
+      radioMetros: number;
+      ventanaInicio: Date;
+      ventanaFin: Date;
+    } | null;
+  },
+  params: ParametrosGeo,
+): AreaAlerta {
+  if (alerta.puntoCritico) {
+    return {
+      origen: 'PUNTO_CRITICO',
+      centro: { latitud: alerta.puntoCritico.latitudCentro, longitud: alerta.puntoCritico.longitudCentro },
+      radioMetros: alerta.puntoCritico.radioMetros,
+      ventanaInicio: alerta.puntoCritico.ventanaInicio,
+      ventanaFin: alerta.puntoCritico.ventanaFin,
+    };
+  }
+  if (alerta.reporte) {
+    return {
+      origen: 'REPORTE',
+      centro: { latitud: alerta.reporte.latitud, longitud: alerta.reporte.longitud },
+      radioMetros: params.radioMetros,
+      ventanaInicio: new Date(alerta.reporte.fechaCreacion.getTime() - params.ventanaDias * MS_POR_DIA),
+      // Hasta la ultima vez que la alerta se toco: la deduplicacion la actualiza.
+      ventanaFin: alerta.fechaActualizacion,
+    };
+  }
+  return { origen: null, centro: null, radioMetros: params.radioMetros, ventanaInicio: null, ventanaFin: null };
+}
+
+/**
+ * A que organismo conviene derivar la alerta (B3.4). Es una SUGERENCIA para
+ * preseleccionar el selector; la decision es del analista.
+ *
+ * Que reportes se miran: si la alerta nace de un reporte, solo ese (los vecinos
+ * que ve el detalle pueden ser de otro sistema); si nace de un punto critico, el
+ * grupo que lo consolido.
+ */
+export async function sugerirDerivacionAlerta(alertaId: number): Promise<DerivacionSugeridaDTO> {
+  const alerta = await prisma.alerta.findUnique({
+    where: { id: alertaId },
+    include: {
+      reporte: { select: { latitud: true, longitud: true, fechaCreacion: true } },
+      puntoCritico: true,
+    },
+  });
+  if (!alerta) {
+    throw new NotFoundError('No encontramos esa alerta.');
+  }
+
+  let reporteIds: number[] = [];
+  if (alerta.puntoCritico) {
+    const area = areaDeAlerta(alerta, await obtenerParametrosGeo());
+    if (area.centro && area.ventanaInicio && area.ventanaFin) {
+      const grupo = await reportesDelArea(area.centro, area.radioMetros, area.ventanaInicio, area.ventanaFin, null);
+      reporteIds = grupo.map((r) => r.id);
+    }
+  } else if (alerta.reporteId) {
+    reporteIds = [alerta.reporteId];
+  }
+
+  const sugerencia = sugerirDerivacion(await datosParaDerivar(reporteIds));
+  const organismo = await prisma.organismo.findFirst({
+    where: { sigla: sugerencia.sigla, activo: true },
+    select: { id: true, nombre: true, sigla: true },
+  });
+
+  return {
+    sigla: sugerencia.sigla,
+    organismo: resumenOrganismo(organismo),
+    motivo: sugerencia.motivo,
+    reportesAnalizados: reporteIds.length,
+  };
+}
+
+const CODIGO_PREGUNTA_MALESTAR = 'AGUA_MALESTAR';
+
+/** Fuente (P-01) y malestar (P-07) de cada reporte, en una sola consulta. */
+async function datosParaDerivar(reporteIds: readonly number[]): Promise<ReporteParaDerivar[]> {
+  if (reporteIds.length === 0) {
+    return [];
+  }
+  const respuestas = await prisma.respuesta.findMany({
+    where: {
+      reporteId: { in: [...reporteIds] },
+      pregunta: { codigo: { in: [CODIGO_PREGUNTA_FUENTE, CODIGO_PREGUNTA_MALESTAR] } },
+    },
+    select: {
+      reporteId: true,
+      pregunta: { select: { codigo: true } },
+      opciones: { select: { preguntaOpcion: { select: { codigo: true } } } },
+    },
+  });
+
+  const porReporte = new Map<number, ReporteParaDerivar>(
+    reporteIds.map((id) => [id, { fuenteCodigo: null, malestar: false }]),
+  );
+  for (const r of respuestas) {
+    const datos = porReporte.get(r.reporteId);
+    if (!datos) continue;
+    const codigos = r.opciones.map((o) => o.preguntaOpcion.codigo);
+    if (r.pregunta.codigo === CODIGO_PREGUNTA_FUENTE) {
+      datos.fuenteCodigo = codigos[0] ?? null;
+    } else if (codigos.includes('SI')) {
+      datos.malestar = true;
+    }
+  }
+  return [...porReporte.values()];
+}
+
+/**
+ * Alcance por organismo (B3.6): si el usuario pertenece a un organismo, solo puede
+ * abrir alertas derivadas a ese organismo. Se lee de la DB y no del token, para
+ * que reasignar a alguien de organismo rija desde la proxima request.
+ */
+export async function organismoDelUsuario(usuarioId: number): Promise<number | null> {
+  const usuario = await prisma.usuario.findUnique({ where: { id: usuarioId }, select: { organismoId: true } });
+  return usuario?.organismoId ?? null;
+}
+
+/**
+ * Tira 404 (y no 403) si la alerta no es del organismo del usuario: para quien
+ * no la puede ver, la alerta no existe. Sin organismo, no restringe.
+ */
+export async function asegurarAlcanceAlerta(alertaId: number, usuarioId: number): Promise<void> {
+  const organismoId = await organismoDelUsuario(usuarioId);
+  if (organismoId === null) {
+    return;
+  }
+  const alerta = await prisma.alerta.findUnique({ where: { id: alertaId }, select: { organismoId: true } });
+  if (!alerta || alerta.organismoId !== organismoId) {
+    throw new NotFoundError('No encontramos esa alerta.');
+  }
 }
 
 /**

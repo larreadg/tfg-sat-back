@@ -73,12 +73,17 @@ function serializarEntrega(entrega: {
  * recien cuando se perdio una alerta real: una regla de correo perfecta es inutil si
  * el servidor no tiene con que mandar correos.
  */
-function calcularAdvertencia(regla: { accion: AccionWebhook; destinatarios: string; url: string }): string | null {
+function calcularAdvertencia(regla: {
+  accion: AccionWebhook;
+  destinatarios: string;
+  enviarAlOrganismo: boolean;
+  url: string;
+}): string | null {
   if (regla.accion === AccionWebhook.CORREO) {
     if (!correoDisponible()) {
       return 'El envio de correos no esta disponible en este servidor: esta regla no va a enviar nada.';
     }
-    if (parsearDestinatarios(regla.destinatarios).length === 0) {
+    if (parsearDestinatarios(regla.destinatarios).length === 0 && !regla.enviarAlOrganismo) {
       return 'La regla no tiene destinatarios.';
     }
     return null;
@@ -99,7 +104,9 @@ function serializarRegla(regla: ReglaConAutores & { entregas?: EntregaWebhookDTO
     activa: regla.activa,
     nivelMinimo: regla.nivelMinimo,
     estadosDestino: regla.estadosDestino,
+    organismoIds: regla.organismoIds,
     destinatarios: parsearDestinatarios(regla.destinatarios),
+    enviarAlOrganismo: regla.enviarAlOrganismo,
     asunto: regla.asunto,
     cuerpoCorreo: regla.cuerpoCorreo,
     url: regla.url,
@@ -138,7 +145,9 @@ function resumenAuditoriaRegla(regla: ReglaWebhookDTO) {
     activa: regla.activa,
     nivelMinimo: regla.nivelMinimo,
     estadosDestino: regla.estadosDestino,
+    organismoIds: regla.organismoIds,
     destinatarios: regla.destinatarios,
+    enviarAlOrganismo: regla.enviarAlOrganismo,
     asunto: regla.asunto,
     url: regla.url,
     tieneSecretoFirma: regla.tieneSecretoFirma,
@@ -217,7 +226,9 @@ function datosDeRegla(input: CrearReglaBody | ActualizarReglaBody): {
   activa: boolean;
   nivelMinimo: number | null;
   estadosDestino: EstadoAlerta[];
+  organismoIds: number[];
   destinatarios: string;
+  enviarAlOrganismo: boolean;
   asunto: string;
   cuerpoCorreo: string;
   url: string;
@@ -233,9 +244,12 @@ function datosDeRegla(input: CrearReglaBody | ActualizarReglaBody): {
     activa: input.activa,
     nivelMinimo: condiciones.includes('nivelMinimo') ? input.nivelMinimo ?? null : null,
     estadosDestino: condiciones.includes('estadosDestino') ? input.estadosDestino : [],
+    organismoIds: condiciones.includes('organismos') ? [...new Set(input.organismoIds)] : [],
     destinatarios: campos.includes('destinatarios')
       ? parsearDestinatarios(input.destinatarios).join(', ')
       : '',
+    enviarAlOrganismo:
+      campos.includes('enviarAlOrganismo') && condiciones.includes('organismos') ? input.enviarAlOrganismo : false,
     asunto: campos.includes('asunto') ? input.asunto : '',
     cuerpoCorreo: campos.includes('cuerpoCorreo') ? input.cuerpoCorreo : '',
     url: campos.includes('url') ? input.url : '',
@@ -349,8 +363,20 @@ export async function obtenerRegla(id: number): Promise<ReglaWebhookDTO> {
   return serializarRegla({ ...regla, entregas: regla.entregas.map(serializarEntrega) });
 }
 
+/** Los organismos de la condicion tienen que existir (activos o no: filtrar por uno inactivo no rompe nada). */
+async function asegurarOrganismosExisten(ids: number[]): Promise<void> {
+  if (ids.length === 0) {
+    return;
+  }
+  const encontrados = await prisma.organismo.count({ where: { id: { in: ids } } });
+  if (encontrados !== ids.length) {
+    throw new BadRequestError('Uno o mas organismos de la condicion no existen.');
+  }
+}
+
 export async function crearRegla(input: CrearReglaBody, usuarioId: number): Promise<ReglaWebhookDTO> {
   const datos = datosDeRegla(input);
+  await asegurarOrganismosExisten(datos.organismoIds);
   const usaFirma = definicionAccion(input.accion).campos.includes('secretoFirma');
 
   const usaCabeceras = definicionAccion(input.accion).campos.includes('cabeceras');
@@ -406,6 +432,7 @@ export async function actualizarRegla(
   const previo = await obtenerRegla(id);
 
   const datos = datosDeRegla(input);
+  await asegurarOrganismosExisten(datos.organismoIds);
   const usaFirma = definicionAccion(input.accion).campos.includes('secretoFirma');
 
   // Contrato de tres estados: ausente = conservar,
@@ -557,6 +584,8 @@ function contextoDePrueba(evento: EventoWebhook): ContextoEvento {
           observacion: 'PRUEBA: derivada al organismo competente.',
           analista: 'Usuario de prueba',
           resultadoVerificacion: 'no aplica',
+          organismo: 'Ente Regulador de Servicios Sanitarios',
+          organismoSigla: 'ERSSAN',
         },
         cargaUtil: {
           ...base.cargaUtil,
@@ -567,6 +596,7 @@ function contextoDePrueba(evento: EventoWebhook): ContextoEvento {
             observacion: 'PRUEBA: derivada al organismo competente.',
             analista: 'Usuario de prueba',
             resultadoVerificacion: null,
+            organismo: { id: 0, nombre: 'Ente Regulador de Servicios Sanitarios', sigla: 'ERSSAN' },
           },
         },
       };
@@ -690,3 +720,10 @@ export async function listarEntregas(
 }
 
 export type { ListarReglasParams };
+
+export async function organismosParaCondicion(): Promise<{ id: number; nombre: string; sigla: string; activo: boolean }[]> {
+  return prisma.organismo.findMany({
+    select: { id: true, nombre: true, sigla: true, activo: true },
+    orderBy: { sigla: 'asc' },
+  });
+}

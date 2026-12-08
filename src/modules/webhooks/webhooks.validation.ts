@@ -84,9 +84,12 @@ const baseReglaSchema = z.object({
   // de un error de tipos opaco.
   nivelMinimo: z.number().int().min(0).max(3).nullable().optional(),
   estadosDestino: z.array(z.nativeEnum(EstadoAlerta)).max(5).optional().default([]),
+  organismoIds: z.array(z.number().int().positive()).max(50).optional().default([]),
 
   // Accion CORREO
   destinatarios: destinatariosSchema,
+  /** Mandar tambien al correo de contacto del organismo derivado. */
+  enviarAlOrganismo: z.boolean().optional().default(false),
   asunto: z.string().trim().max(200).optional().default(''),
 
   // Accion HTTP
@@ -132,15 +135,34 @@ function validarCoherencia(
     });
   }
 
+  if (regla.organismoIds.length > 0 && !admiteCondicion(regla.evento, 'organismos')) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Ese evento no filtra por organismo.',
+      path: ['organismoIds'],
+    });
+  }
+
   // --- Campos que exige la accion ---
   const campos = definicionAccion(regla.accion).campos;
 
+  // "Al organismo derivado" solo existe en un evento que sabe de organismos.
+  const alOrganismo =
+    regla.enviarAlOrganismo && campos.includes('enviarAlOrganismo') && admiteCondicion(regla.evento, 'organismos');
+  if (regla.enviarAlOrganismo && !alOrganismo) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Mandar al organismo derivado solo se puede con un correo y en el cambio de estado de una alerta.',
+      path: ['enviarAlOrganismo'],
+    });
+  }
+
   if (campos.includes('destinatarios')) {
     const hayDestinatarios = regla.destinatarios.split(',').some((parte) => parte.trim().length > 0);
-    if (!hayDestinatarios) {
+    if (!hayDestinatarios && !alOrganismo) {
       ctx.addIssue({
         code: 'custom',
-        message: 'Una regla que manda correo necesita al menos un destinatario.',
+        message: 'Una regla que manda correo necesita al menos un destinatario (o mandarla al organismo derivado).',
         path: ['destinatarios'],
       });
     }

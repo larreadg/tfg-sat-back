@@ -24,10 +24,13 @@ import {
   tareaIdParamSchema,
 } from './alertas.seguimiento.validation';
 import { manejarUploadAdjuntos } from './alertas.adjuntos';
+import { alcanceAdjunto, alcanceAlerta, alcanceTarea } from './alertas.alcance';
 
 const router = Router();
 
-// Lectura del panel: ADMIN y ORGANISMO tienen `alerta.ver`.
+// Lectura del panel: ADMIN y ORGANISMO tienen `alerta.ver`. Un usuario que
+// pertenece a un organismo solo ve lo derivado a su organismo: el listado lo
+// filtra el servicio y cada ruta con `:id` pasa por `alcanceAlerta` (B3.6).
 router.get(
   '/',
   requireAuth,
@@ -42,7 +45,19 @@ router.get(
   requireAuth,
   requirePermiso(PERMISOS.ALERTAS_VER),
   validate({ params: alertaIdParamSchema }),
+  alcanceAlerta,
   alertasController.detalle,
+);
+
+// A que organismo conviene derivar (B3.4): preselecciona el selector del
+// dialogo de DERIVADA. Lo usa quien puede mover el estado.
+router.get(
+  '/:id/derivacion-sugerida',
+  requireAuth,
+  requirePermiso(PERMISOS.ALERTAS_EDITAR),
+  validate({ params: alertaIdParamSchema }),
+  alcanceAlerta,
+  alertasController.derivacionSugerida,
 );
 
 // Operar la alerta (maquina de estados): solo ADMIN (`alerta.editar`).
@@ -51,6 +66,7 @@ router.patch(
   requireAuth,
   requirePermiso(PERMISOS.ALERTAS_EDITAR),
   validate({ params: alertaIdParamSchema, body: cambiarEstadoBodySchema }),
+  alcanceAlerta,
   alertasController.cambiarEstado,
 );
 
@@ -72,6 +88,7 @@ router.get(
   requireAuth,
   requirePermiso(PERMISOS.ALERTAS_VER),
   validate({ params: alertaIdParamSchema, query: listarComentariosQuerySchema }),
+  alcanceAlerta,
   seguimientoController.listarComentarios,
 );
 
@@ -81,6 +98,8 @@ router.post(
   '/:id/comentarios',
   requireAuth,
   requirePermiso(PERMISOS.ALERTAS_SEGUIMIENTO),
+  // Antes de multer: si la alerta no es de su organismo, el archivo ni se recibe.
+  alcanceAlerta,
   subidaAdjuntosLimiter,
   manejarUploadAdjuntos,
   validate({ params: alertaIdParamSchema, body: crearComentarioBodySchema }),
@@ -92,6 +111,7 @@ router.get(
   requireAuth,
   requirePermiso(PERMISOS.ALERTAS_VER),
   validate({ params: alertaIdParamSchema }),
+  alcanceAlerta,
   seguimientoController.listarAdjuntos,
 );
 
@@ -99,6 +119,8 @@ router.post(
   '/:id/adjuntos',
   requireAuth,
   requirePermiso(PERMISOS.ALERTAS_SEGUIMIENTO),
+  // Antes de multer: si la alerta no es de su organismo, el archivo ni se recibe.
+  alcanceAlerta,
   subidaAdjuntosLimiter,
   manejarUploadAdjuntos,
   validate({ params: alertaIdParamSchema }),
@@ -110,6 +132,7 @@ router.get(
   requireAuth,
   requirePermiso(PERMISOS.ALERTAS_VER),
   validate({ params: alertaIdParamSchema }),
+  alcanceAlerta,
   seguimientoController.listarTareas,
 );
 
@@ -118,6 +141,7 @@ router.post(
   requireAuth,
   requirePermiso(PERMISOS.ALERTAS_SEGUIMIENTO),
   validate({ params: alertaIdParamSchema, body: crearTareaBodySchema }),
+  alcanceAlerta,
   seguimientoController.crearTarea,
 );
 
@@ -129,6 +153,7 @@ router.get(
   requireAuth,
   requirePermiso(PERMISOS.ALERTAS_SEGUIMIENTO),
   validate({ params: alertaIdParamSchema }),
+  alcanceAlerta,
   seguimientoController.listarResponsables,
 );
 
@@ -152,6 +177,7 @@ adjuntosAlertaRouter.get(
   requirePermiso(PERMISOS.ALERTAS_VER),
   descargaAdjuntosLimiter,
   validate({ params: adjuntoIdParamSchema, query: contenidoAdjuntoQuerySchema }),
+  alcanceAdjunto,
   seguimientoController.descargarAdjunto,
 );
 
@@ -160,6 +186,7 @@ adjuntosAlertaRouter.delete(
   requireAuth,
   requirePermiso(PERMISOS.ALERTAS_SEGUIMIENTO),
   validate({ params: adjuntoIdParamSchema }),
+  alcanceAdjunto,
   seguimientoController.eliminarAdjunto,
 );
 
@@ -171,6 +198,7 @@ tareasAlertaRouter.patch(
   requireAuth,
   requirePermiso(PERMISOS.ALERTAS_SEGUIMIENTO),
   validate({ params: tareaIdParamSchema, body: actualizarTareaBodySchema }),
+  alcanceTarea,
   seguimientoController.actualizarTarea,
 );
 
@@ -179,5 +207,6 @@ tareasAlertaRouter.delete(
   requireAuth,
   requirePermiso(PERMISOS.ALERTAS_SEGUIMIENTO),
   validate({ params: tareaIdParamSchema }),
+  alcanceTarea,
   seguimientoController.eliminarTarea,
 );

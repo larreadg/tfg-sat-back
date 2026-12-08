@@ -13,6 +13,8 @@ export const createUserSchema = z.object({
   activo: z.boolean().optional(),
   persona: personaSchema,
   rolIds: z.array(z.number().int().positive()).optional(),
+  /** Organismo al que pertenece. Obligatorio si alguno de los roles es ORGANISMO. */
+  organismoId: z.number().int().positive().nullable().optional(),
 });
 
 export const updateUserSchema = z.object({
@@ -21,6 +23,8 @@ export const updateUserSchema = z.object({
   contrasena: z.string().min(8).optional(),
   activo: z.boolean().optional(),
   rolIds: z.array(z.number().int().positive()).optional(),
+  /** `null` lo desvincula; ausente lo deja como esta. */
+  organismoId: z.number().int().positive().nullable().optional(),
 });
 
 export const userIdParamsSchema = z.object({

@@ -15,13 +15,17 @@ import {
  * el formulario de una regla sin tener cableado nada: si el backend suma un evento,
  * la UI lo ofrece sola.
  */
-export function obtenerCatalogo(_req: Request, res: ExpressResponse, next: NextFunction): void {
+export async function obtenerCatalogo(_req: Request, res: ExpressResponse, next: NextFunction): Promise<void> {
   try {
     const catalogo = {
       eventos: EVENTOS,
       acciones: ACCIONES,
       estadosAlerta: ESTADOS_ALERTA,
       etiquetasNivel: ETIQUETAS_NIVEL,
+      // Para la condicion `organismos`. Van aca (y no via `/admin/organismos`) para
+      // que configurar reglas no exija `organismo.ver`. Incluye los inactivos: una
+      // regla vieja puede seguir apuntando a uno.
+      organismos: await webhooksService.organismosParaCondicion(),
     };
     res.status(200).json(ApiResponse.success(200, catalogo, 'Catalogo de webhooks obtenido correctamente.'));
   } catch (err) {

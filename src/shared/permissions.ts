@@ -56,6 +56,13 @@ export const PERMISOS = {
   ZONAS_RIESGO_EDITAR: 'zona_riesgo.editar',
   ZONAS_RIESGO_ELIMINAR: 'zona_riesgo.eliminar',
 
+  // Organismos destinatarios (ERSSAN, DIGESA, SENASA...). Elegir uno al derivar
+  // una alerta pide `alerta.editar` + `organismo.ver` (para listar las opciones).
+  ORGANISMOS_VER: 'organismo.ver',
+  ORGANISMOS_CREAR: 'organismo.crear',
+  ORGANISMOS_EDITAR: 'organismo.editar',
+  ORGANISMOS_ELIMINAR: 'organismo.eliminar',
+
   CONFIGURACION_VER: 'configuracion_criticidad.ver',
   CONFIGURACION_EDITAR: 'configuracion_criticidad.editar',
 

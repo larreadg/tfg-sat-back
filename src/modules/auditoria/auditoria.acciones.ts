@@ -322,6 +322,29 @@ export const ACCIONES = {
     grupo: 'Mapa de riesgo',
   },
 
+  // --- Organismos destinatarios ---
+  ORGANISMO_CREAR: {
+    accion: 'organismo.crear',
+    operacion: 'CREAR',
+    entidad: 'Organismo',
+    etiqueta: 'Alta de organismo',
+    grupo: 'Configuracion',
+  },
+  ORGANISMO_EDITAR: {
+    accion: 'organismo.editar',
+    operacion: 'ACTUALIZAR',
+    entidad: 'Organismo',
+    etiqueta: 'Edicion de organismo',
+    grupo: 'Configuracion',
+  },
+  ORGANISMO_ELIMINAR: {
+    accion: 'organismo.eliminar',
+    operacion: 'ELIMINAR',
+    entidad: 'Organismo',
+    etiqueta: 'Baja de organismo',
+    grupo: 'Configuracion',
+  },
+
   // --- Configuracion ---
   CONFIGURACION_CRITICIDAD_VERSION_CREAR: {
     accion: 'configuracion_criticidad.version_crear',

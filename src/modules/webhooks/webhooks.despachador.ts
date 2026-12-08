@@ -46,6 +46,10 @@ export interface ContextoEvento {
   nivel?: number;
   /** Para la condicion `estadosDestino`. Idem. */
   estadoDestino?: EstadoAlerta;
+  /** Organismo al que esta derivada la alerta: condicion `organismos`. */
+  organismoId?: number | null;
+  /** Correo de contacto de ese organismo, para las reglas con `enviarAlOrganismo`. */
+  correoOrganismo?: string | null;
   /** Valores planos para los `{{placeholders}}` del asunto. */
   variables: Record<string, string>;
   /** El objeto que viaja como JSON en la accion HTTP. NUNCA con PII. */
@@ -75,6 +79,14 @@ function aplica(regla: ReglaWebhook, ctx: ContextoEvento): boolean {
 
   if (condiciones.includes('estadosDestino') && regla.estadosDestino.length > 0) {
     if (!ctx.estadoDestino || !regla.estadosDestino.includes(ctx.estadoDestino)) {
+      return false;
+    }
+  }
+
+  // Una alerta sin derivar no es "de" ningun organismo: no matchea una regla que
+  // filtra por organismo.
+  if (condiciones.includes('organismos') && regla.organismoIds.length > 0) {
+    if (ctx.organismoId == null || !regla.organismoIds.includes(ctx.organismoId)) {
       return false;
     }
   }
@@ -189,8 +201,21 @@ function cuerpoPorDefecto(regla: ReglaWebhook, ctx: ContextoEvento): string {
 
 async function ejecutarCorreo(regla: ReglaWebhook, ctx: ContextoEvento): Promise<string> {
   const destinatarios = parsearDestinatarios(regla.destinatarios);
+  const admiteOrganismo = definicionEvento(ctx.evento).condiciones.includes('organismos');
+  if (regla.enviarAlOrganismo && admiteOrganismo && ctx.correoOrganismo) {
+    const correo = ctx.correoOrganismo.trim();
+    if (!destinatarios.some((d) => d.toLowerCase() === correo.toLowerCase())) {
+      destinatarios.push(correo);
+    }
+  }
   if (destinatarios.length === 0) {
-    throw new Error('la regla no tiene destinatarios');
+    // El caso tipico: la regla manda solo "al organismo derivado" y la alerta no
+    // esta derivada, o el organismo no tiene correo de contacto cargado.
+    throw new Error(
+      regla.enviarAlOrganismo
+        ? 'no hay a quien mandar: la alerta no esta derivada o el organismo no tiene correo de contacto'
+        : 'la regla no tiene destinatarios',
+    );
   }
 
   const asunto = regla.asunto

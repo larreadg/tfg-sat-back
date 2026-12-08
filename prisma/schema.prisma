@@ -139,6 +139,10 @@ model Usuario {
   activo                         Boolean            @default(true)
   personaId                      Int                @unique
   persona                        Persona            @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  /// Organismo al que pertenece (Fase 3, B3.2). Con valor, en Alertas solo ve las
+  /// derivadas a ese organismo; sin valor, ve todas.
+  organismoId                    Int?
+  organismo                      Organismo?         @relation("OrganismoUsuarios", fields: [organismoId], references: [id])
   roles                          UsuarioRol[]
   usuarioCreacionId              Int?
   usuarioCreacion                Usuario?           @relation("UsuarioUsuarioCreacion", fields: [usuarioCreacionId], references: [id])
@@ -183,6 +187,8 @@ model Usuario {
   tareasAlertaResponsable                 TareaAlerta[]               @relation("TareaAlertaResponsable")
   tareasAlertaCompletadas                 TareaAlerta[]               @relation("TareaAlertaCompletadaPor")
   auditoriaLogs                           AuditoriaLog[]              @relation("AuditoriaLogUsuario")
+  organismosCreados                       Organismo[]                 @relation("OrganismoUsuarioCreacion")
+  organismosActualizados                  Organismo[]                 @relation("OrganismoUsuarioActualizacion")
 
   fechaCreacion      DateTime @default(now())
   fechaActualizacion DateTime @updatedAt
@@ -610,6 +616,10 @@ model Alerta {
   motivo                String
   /// Se completa al cerrar o descartar (null mientras la alerta esta abierta).
   resultadoVerificacion ResultadoVerificacion?
+  /// Organismo al que se derivo (B3.3). Se fija al pasar a DERIVADA y se conserva
+  /// despues del cierre: dice quien la atendio.
+  organismoId           Int?
+  organismo             Organismo?             @relation(fields: [organismoId], references: [id])
   cambios               CambioEstadoAlerta[]
   comentarios           ComentarioAlerta[]
   adjuntos              AdjuntoAlerta[]
@@ -705,6 +715,9 @@ model CambioEstadoAlerta {
   observacion           String?
   /// Solo en las transiciones a CERRADA o DESCARTADA.
   resultadoVerificacion ResultadoVerificacion?
+  /// Solo en la transicion a DERIVADA.
+  organismoId           Int?
+  organismo             Organismo?             @relation(fields: [organismoId], references: [id])
   fechaCreacion         DateTime               @default(now())
 }
 
@@ -779,17 +792,23 @@ model ReglaWebhook {
   nivelMinimo    Int?
   /// Solo para ALERTA_ESTADO_CAMBIADO: estados destino que disparan. Vacio = todos.
   estadosDestino EstadoAlerta[]
+  /// Solo para ALERTA_ESTADO_CAMBIADO: organismos (ids) a los que se derivo. Vacio = todos.
+  /// Sin FK a proposito, como `estadosDestino`: un id borrado simplemente no coincide.
+  organismoIds   Int[]
 
   // --- Accion CORREO ---
   /// Separados por coma. Se valida uno por uno en zod.
-  destinatarios String @default("")
+  destinatarios     String  @default("")
+  /// Ademas de `destinatarios`, mandar al `correoContacto` del organismo al que se
+  /// derivo la alerta (si el evento trae uno). Con esto `destinatarios` puede ir vacio.
+  enviarAlOrganismo Boolean @default(false)
   /// Plantilla del asunto con placeholders `{{nivel}}`, `{{motivo}}`... Vacio = asunto por defecto.
-  asunto        String @default("")
+  asunto            String  @default("")
   /// Plantilla HTML del cuerpo (la escribe el ADMIN con el editor del panel). Vacio
   /// = cuerpo autogenerado a partir de las variables del evento. Al sustituir, los
   /// valores se escapan para HTML; ademas se deriva una version texto plano, porque
   /// varios clientes y filtros de spam la exigen.
-  cuerpoCorreo  String @default("")
+  cuerpoCorreo      String  @default("")
 
   // --- Accion HTTP ---
   url          String  @default("")
@@ -903,6 +922,29 @@ enum OrigenZonaRiesgo {
   DENUNCIA
   MALLA_BASE
   OTRO
+}
+
+/// Organismo que recibe alertas derivadas (Fase 3): ERSSAN, DIGESA, SENASA...
+/// La `sigla` es estable y unica: la usa el catalogo de derivacion sugerida
+/// (`modules/organismos/organismos.derivacion.ts`), como los codigos de la encuesta.
+model Organismo {
+  id             Int                  @id @default(autoincrement())
+  nombre         String
+  sigla          String               @unique
+  descripcion    String?
+  /// Correo al que las reglas de webhook pueden avisar "al organismo derivado".
+  correoContacto String?
+  activo         Boolean              @default(true)
+  usuarios       Usuario[]            @relation("OrganismoUsuarios")
+  alertas        Alerta[]
+  cambiosEstado  CambioEstadoAlerta[]
+
+  usuarioCreacionId      Int?
+  usuarioCreacion        Usuario? @relation("OrganismoUsuarioCreacion", fields: [usuarioCreacionId], references: [id])
+  usuarioActualizacionId Int?
+  usuarioActualizacion   Usuario? @relation("OrganismoUsuarioActualizacion", fields: [usuarioActualizacionId], references: [id])
+  fechaCreacion          DateTime @default(now())
+  fechaActualizacion     DateTime @updatedAt
 }
 
 model ZonaRiesgo {

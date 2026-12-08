@@ -1,3 +1,4 @@
+import type { OrganismoResumenDTO } from '../organismos/organismos.types';
 import { Canal, EstadoAlerta, EstadoPuntoCritico, ResultadoVerificacion, TipoSistemaAgua } from '@prisma/client';
 import { SeguimientoResumenDTO } from './alertas.seguimiento.types';
 
@@ -29,6 +30,8 @@ export interface AlertaListItemDTO {
   fechaCreacion: Date;
   fechaActualizacion: Date;
   reporte: { id: number; codigoPublico: string; latitud: number; longitud: number } | null;
+  /** A quien se derivo. Queda puesto despues de DERIVADA (cerrada, descartada...). */
+  organismo: OrganismoResumenDTO | null;
   puntoCritico: {
     id: number;
     latitudCentro: number;
@@ -106,6 +109,7 @@ export interface AlertaDetalleDTO {
   fechaActualizacion: Date;
   /** Contadores de las pestañas de seguimiento del modal (ver `alertas.seguimiento.types.ts`). */
   seguimiento: SeguimientoResumenDTO;
+  organismo: OrganismoResumenDTO | null;
   /** `null` solo en una alerta sin origen (no deberia ocurrir: ambas FK cascadean). */
   origen: OrigenAlerta | null;
   centro: { latitud: number; longitud: number } | null;
@@ -115,4 +119,12 @@ export interface AlertaDetalleDTO {
   reporte: { id: number; codigoPublico: string; latitud: number; longitud: number } | null;
   puntoCritico: AlertaPuntoCriticoDetalleDTO | null;
   reportes: AlertaReporteDTO[];
+}
+
+/** Sugerencia de a quien derivar (B3.4). `organismo` null = la sigla sugerida no esta cargada o esta inactiva. */
+export interface DerivacionSugeridaDTO {
+  sigla: string;
+  organismo: OrganismoResumenDTO | null;
+  motivo: string;
+  reportesAnalizados: number;
 }

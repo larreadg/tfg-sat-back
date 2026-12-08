@@ -13,6 +13,10 @@ import { CreateUserBody, UpdateUserBody } from './users.validation';
 import { NotFoundError, ConflictError, BadRequestError } from '../../shared/utils/errors';
 import { hashPassword } from '../../shared/utils/password';
 import { registrarAuditoria } from '../auditoria/auditoria.registro';
+import { organismoActivo } from '../organismos/organismos.service';
+
+/** Nombre del rol sembrado para los usuarios de un organismo destinatario. */
+const ROL_ORGANISMO = 'ORGANISMO';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -99,6 +103,7 @@ export async function createUser(actorId: number, data: CreateUserBody): Promise
   await asegurarCorreoDisponible(data.correoElectronico);
   await asegurarDocumentoDisponible(data.persona.documento);
   await asegurarRolesExisten(data.rolIds);
+  await asegurarOrganismo(data.rolIds ?? [], data.organismoId ?? null, null);
 
   const creado = await prisma.$transaction(async (tx) => {
     const persona = await tx.persona.create({
@@ -118,6 +123,7 @@ export async function createUser(actorId: number, data: CreateUserBody): Promise
         hashContrasena: hashPassword(data.contrasena),
         activo: data.activo ?? true,
         personaId: persona.id,
+        organismoId: data.organismoId ?? null,
         usuarioCreacionId: actorId,
         usuarioActualizacionId: actorId,
       },
@@ -156,6 +162,11 @@ export async function updateUser(actorId: number, id: number, data: UpdateUserBo
     await asegurarCorreoDisponible(data.correoElectronico, id);
   }
   await asegurarRolesExisten(data.rolIds);
+  await asegurarOrganismo(
+    data.rolIds ?? previo.roles.map((rol) => rol.id),
+    data.organismoId !== undefined ? data.organismoId : (previo.organismo?.id ?? null),
+    previo.organismo?.id ?? null,
+  );
 
   const actualizado = await prisma.$transaction(async (tx) => {
     await tx.usuario.update({
@@ -164,6 +175,7 @@ export async function updateUser(actorId: number, id: number, data: UpdateUserBo
         correoElectronico: data.correoElectronico,
         telefono: data.telefono,
         activo: data.activo,
+        ...(data.organismoId !== undefined ? { organismoId: data.organismoId } : {}),
         ...(data.contrasena ? { hashContrasena: hashPassword(data.contrasena) } : {}),
         usuarioActualizacionId: actorId,
       },
@@ -234,6 +246,31 @@ async function asegurarRolesExisten(rolIds?: number[]): Promise<void> {
 
   if (encontrados !== idsUnicos.length) {
     throw new BadRequestError('Uno o mas roles indicados no existen.');
+  }
+}
+
+/**
+ * Un usuario con el rol ORGANISMO tiene que decir de que organismo es: sin eso no
+ * hay forma de saber que alertas le tocan, y el filtro de Alertas lo dejaria viendo
+ * todas (B3.6). El organismo, si se cambia, tiene que estar activo; conservar uno
+ * que despues se desactivo no se bloquea, para no impedir editar otra cosa.
+ */
+async function asegurarOrganismo(
+  rolIds: number[],
+  organismoId: number | null,
+  organismoPrevioId: number | null,
+): Promise<void> {
+  if (organismoId !== null && organismoId !== organismoPrevioId) {
+    await organismoActivo(organismoId);
+  }
+  if (organismoId !== null || rolIds.length === 0) {
+    return;
+  }
+  const esOrganismo = await prisma.rol.count({
+    where: { id: { in: [...new Set(rolIds)] }, nombre: ROL_ORGANISMO },
+  });
+  if (esOrganismo > 0) {
+    throw new BadRequestError('Un usuario con el rol ORGANISMO tiene que tener un organismo asignado.');
   }
 }
 
