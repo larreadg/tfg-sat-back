@@ -134,6 +134,16 @@ export const EVENTOS: DefinicionEvento[] = [
       { clave: 'nivel', descripcion: 'Nivel del punto critico', ejemplo: '3' },
       { clave: 'nivelEtiqueta', descripcion: 'Nivel en palabras', ejemplo: 'Alto' },
       { clave: 'cantidadReportes', descripcion: 'Reportes que lo formaron', ejemplo: '5' },
+      {
+        clave: 'cantidadCiudadanos',
+        descripcion: 'Personas distintas que reportaron (lo que se compara con el minimo)',
+        ejemplo: '4',
+      },
+      {
+        clave: 'tipoSistema',
+        descripcion: 'Tipo de sistema del grupo ("Sin distinguir" si no se agrupa por sistema)',
+        ejemplo: 'Pozo',
+      },
       { clave: 'radioMetros', descripcion: 'Distancia dentro de la que se agruparon los reportes', ejemplo: '500' },
       { clave: 'coordenadas', descripcion: 'Centro del punto critico', ejemplo: '-25.2867, -57.3333' },
     ],

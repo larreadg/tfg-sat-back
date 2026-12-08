@@ -76,6 +76,7 @@ export async function sincronizarAlerta(u: UbicacionAlerta, params: ParametrosGe
       u.longitud,
       params.radioMetros,
       params.ventanaDias,
+      u.puntoCriticoId ?? null,
     );
 
     if (existente) {
@@ -257,8 +258,11 @@ export async function cambiarEstadoAlerta(
   }
 
   const actualizada = await prisma.$transaction(async (tx) => {
-    const resultado = await tx.alerta.update({
-      where: { id: alertaId },
+    // Condicionado al estado que se valido arriba: si otra persona la movio
+    // entretanto (dos cierres a la vez), no se pisa su resultado ni se duplica el
+    // historial. `updateMany` porque `update` no admite condiciones que no sean unicas.
+    const { count } = await tx.alerta.updateMany({
+      where: { id: alertaId, estado: alerta.estado },
       data: {
         estado: estadoNuevo,
         resultadoVerificacion: resultadoVerificacion ?? null,
@@ -267,6 +271,10 @@ export async function cambiarEstadoAlerta(
         ...(organismo && { organismoId: organismo.id }),
       },
     });
+    if (count === 0) {
+      throw new ConflictError('Otra persona cambio el estado de esta alerta recien. Actualiza y volve a intentar.');
+    }
+    const resultado = await tx.alerta.findUniqueOrThrow({ where: { id: alertaId } });
     await tx.cambioEstadoAlerta.create({
       data: {
         alertaId,
@@ -806,15 +814,38 @@ async function buscarAlertaActivaCercana(
   longitud: number,
   radioMetros: number,
   ventanaDias: number,
+  puntoCriticoId: number | null,
 ) {
-  const desde = new Date(Date.now() - ventanaDias * 24 * 60 * 60 * 1000);
+  const include = {
+    reporte: { select: { latitud: true, longitud: true } },
+    puntoCritico: { select: { latitudCentro: true, longitudCentro: true } },
+  } as const;
 
+  // La alerta de un punto critico es la de ESE punto: primero se busca por el
+  // vinculo, sin ventana (el punto puede llevar mas dias activo que la ventana).
+  if (puntoCriticoId != null) {
+    const propia = await prisma.alerta.findFirst({
+      where: { puntoCriticoId, estado: { in: ESTADOS_ACTIVOS } },
+      orderBy: { fechaCreacion: 'desc' },
+      include,
+    });
+    if (propia) {
+      return propia;
+    }
+  }
+
+  const desde = new Date(Date.now() - ventanaDias * 24 * 60 * 60 * 1000);
   const activas = await prisma.alerta.findMany({
-    where: { estado: { in: ESTADOS_ACTIVOS }, fechaCreacion: { gte: desde } },
-    include: {
-      reporte: { select: { latitud: true, longitud: true } },
-      puntoCritico: { select: { latitudCentro: true, longitudCentro: true } },
+    where: {
+      estado: { in: ESTADOS_ACTIVOS },
+      fechaCreacion: { gte: desde },
+      // Un punto critico no absorbe la alerta de OTRO punto. Con
+      // `agruparPorSistema` puede haber un punto de pozo y otro de red dentro del
+      // radio: no comparten causa, asi que tampoco comparten alerta (si no, la de
+      // la red tomaba el nivel y el motivo del pozo y seguia apuntando a la red).
+      ...(puntoCriticoId != null && { puntoCriticoId: null }),
     },
+    include,
   });
 
   for (const alerta of activas) {

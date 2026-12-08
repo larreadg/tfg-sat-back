@@ -167,7 +167,10 @@ function validarResultado(resultado: EvaluacionIaResultado, cantidadFotos: numbe
   if (cantidadFotos === 0) {
     resultado.coherenciaFotos = 'SIN_FOTOS';
   } else if (resultado.coherenciaFotos === 'SIN_FOTOS') {
-    throw new Error('La IA respondio SIN_FOTOS en un reporte que trae fotos.');
+    // Hay fotos, pero el modelo no las tomo como evidencia. Reintentar costaria
+    // otra llamada entera por un solo campo: se corrige a PARCIAL, que es lo que
+    // significa "no permiten ver lo que se respondio".
+    resultado.coherenciaFotos = 'PARCIAL';
   }
 }
 

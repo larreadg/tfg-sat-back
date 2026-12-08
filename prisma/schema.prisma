@@ -935,22 +935,6 @@ model GeocodificacionCache {
   fechaCreacion DateTime @default(now())
 }
 
-/// Zona del MAPA DE RIESGO: un poligono dibujado por el analista sobre el mapa,
-/// con su criticidad. Es la fuente de F5 (ERS §5.1).
-///
-/// A diferencia de `PuntoCritico` -- que el sistema DERIVA de los reportes y que
-/// ya es lo que mide F1 -- esta capa se carga a mano y es independiente de los
-/// reportes: por eso puede aportar informacion nueva al calculo sin duplicar F1.
-///
-/// `poligono` es un array JSON de vertices `[{ lat, lng }, ...]`, en orden, sin
-/// repetir el primero al final (el cierre es implicito). Se guarda como Json y no
-/// como geometria PostGIS porque el unico calculo que hace falta es
-/// punto-en-poligono, que se resuelve en memoria (`shared/utils/geo.ts`) sobre
-/// un volumen de zonas que es de decenas, no de millones.
-///
-/// `bbox*` son el rectangulo que envuelve al poligono, precalculado al guardar:
-/// permite descartar la gran mayoria de las zonas con cuatro comparaciones antes
-/// de correr el algoritmo de punto-en-poligono.
 /// De donde sale una zona de riesgo (B2.6): responde "¿por que esta zona es de riesgo?".
 enum OrigenZonaRiesgo {
   ESTUDIO
@@ -983,6 +967,22 @@ model Organismo {
   fechaActualizacion     DateTime @updatedAt
 }
 
+/// Zona del MAPA DE RIESGO: un poligono dibujado por el analista sobre el mapa,
+/// con su criticidad. Es la fuente de F5 (ERS §5.1).
+///
+/// A diferencia de `PuntoCritico` -- que el sistema DERIVA de los reportes y que
+/// ya es lo que mide F1 -- esta capa se carga a mano y es independiente de los
+/// reportes: por eso puede aportar informacion nueva al calculo sin duplicar F1.
+///
+/// `poligono` es un array JSON de vertices `[{ lat, lng }, ...]`, en orden, sin
+/// repetir el primero al final (el cierre es implicito). Se guarda como Json y no
+/// como geometria PostGIS porque el unico calculo que hace falta es
+/// punto-en-poligono, que se resuelve en memoria (`shared/utils/geo.ts`) sobre
+/// un volumen de zonas que es de decenas, no de millones.
+///
+/// `bbox*` son el rectangulo que envuelve al poligono, precalculado al guardar:
+/// permite descartar la gran mayoria de las zonas con cuatro comparaciones antes
+/// de correr el algoritmo de punto-en-poligono.
 model ZonaRiesgo {
   id            Int              @id @default(autoincrement())
   nombre        String

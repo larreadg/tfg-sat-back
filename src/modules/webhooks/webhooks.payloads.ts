@@ -1,7 +1,8 @@
-import { EstadoAlerta, EventoWebhook, ResultadoVerificacion } from '@prisma/client';
+import { EstadoAlerta, EventoWebhook, ResultadoVerificacion, TipoSistemaAgua } from '@prisma/client';
 import { env } from '../../config/env';
 import { ContextoEvento, etiquetaNivel } from './webhooks.despachador';
 import { etiquetaResultado } from '../alertas/alertas.estado';
+import { ETIQUETA_TIPO_SISTEMA } from '../../shared/fuente-agua';
 
 /**
  * Armado de los payloads de cada evento, en un solo lugar.
@@ -141,6 +142,10 @@ export interface DatosPuntoCritico {
   id: number;
   nivel: number;
   cantidadReportes: number;
+  /** Personas distintas: es lo que se compara con el minimo (B2.1). */
+  cantidadCiudadanos: number;
+  /** null si el punto se formo sin agrupar por sistema. */
+  tipoSistema: TipoSistemaAgua | null;
   radioMetros: number;
   latitudCentro: number;
   longitudCentro: number;
@@ -159,6 +164,8 @@ export function contextoPuntoCritico(punto: DatosPuntoCritico): ContextoEvento {
       nivel: String(punto.nivel),
       nivelEtiqueta: etiquetaNivel(punto.nivel),
       cantidadReportes: String(punto.cantidadReportes),
+      cantidadCiudadanos: String(punto.cantidadCiudadanos),
+      tipoSistema: punto.tipoSistema ? ETIQUETA_TIPO_SISTEMA[punto.tipoSistema] : 'Sin distinguir',
       radioMetros: String(punto.radioMetros),
       coordenadas: `${punto.latitudCentro.toFixed(4)}, ${punto.longitudCentro.toFixed(4)}`,
     },

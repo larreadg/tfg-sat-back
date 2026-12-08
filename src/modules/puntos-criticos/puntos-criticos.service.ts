@@ -125,11 +125,14 @@ export async function evaluarPuntoCritico(reporteId: number, params: ParametrosG
     // Punto nuevo, o uno existente que subio de nivel o sumo reportes. Si nada
     // cambio no se emite: el job corre por cada reporte y avisaria de lo mismo
     // una y otra vez.
+    // `ciudadanosPrevios` 0 = punto anterior a B2.1, que nunca conto personas: la
+    // primera vez que se las cuenta no es una novedad (si no, cada punto viejo
+    // avisaria de nuevo con el primer reporte que lo toque).
     const esNovedad =
       nivelPrevio == null ||
       punto.nivel > nivelPrevio ||
       punto.cantidadReportes > (cantidadPrevia ?? 0) ||
-      punto.cantidadCiudadanos > (ciudadanosPrevios ?? 0);
+      (!!ciudadanosPrevios && punto.cantidadCiudadanos > ciudadanosPrevios);
 
     if (esNovedad) {
       // Mismo criterio que el webhook: solo la NOVEDAD. El job corre por cada
@@ -168,6 +171,8 @@ export async function evaluarPuntoCritico(reporteId: number, params: ParametrosG
           id: punto.id,
           nivel: punto.nivel,
           cantidadReportes: punto.cantidadReportes,
+          cantidadCiudadanos: punto.cantidadCiudadanos,
+          tipoSistema: punto.tipoSistema,
           radioMetros: punto.radioMetros,
           latitudCentro: punto.latitudCentro,
           longitudCentro: punto.longitudCentro,
