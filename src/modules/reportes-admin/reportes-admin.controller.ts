@@ -1,8 +1,9 @@
 import { Request, Response as ExpressResponse, NextFunction } from 'express';
 import * as reportesAdminService from './reportes-admin.service';
+import { exportarReportesCsv } from './reportes-admin.exportacion.service';
 import { Response as ApiResponse } from '../../shared/utils/response';
 import { PERMISOS } from '../../shared/permissions';
-import { ListarReportesQuery, ReporteIdParam } from './reportes-admin.validation';
+import { ExportarReportesQuery, ListarReportesQuery, ReporteIdParam } from './reportes-admin.validation';
 
 export async function listar(req: Request, res: ExpressResponse, next: NextFunction): Promise<void> {
   try {
@@ -39,6 +40,26 @@ export async function detalle(req: Request, res: ExpressResponse, next: NextFunc
     const reporte = await reportesAdminService.obtenerReporteDetalle(id, incluirTelefono);
 
     res.status(200).json(ApiResponse.success(200, reporte, 'Detalle del reporte obtenido correctamente.'));
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * CSV anonimizado (B4.6). No pasa por `ApiResponse`: es un archivo, no JSON. Los
+ * errores (rango demasiado grande) si salen por `next(err)` como JSON normal.
+ */
+export async function exportar(req: Request, res: ExpressResponse, next: NextFunction): Promise<void> {
+  try {
+    const filtros = req.query as unknown as ExportarReportesQuery;
+    const archivo = await exportarReportesCsv(filtros);
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${archivo.nombre}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Total-Count', String(archivo.filas));
+    res.status(200).send(archivo.contenido);
   } catch (err) {
     next(err);
   }

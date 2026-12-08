@@ -30,6 +30,9 @@ import { OperacionAuditoria } from '@prisma/client';
  *     detalle (la carga util exacta que se envio). Copiarla aca seria tener el
  *     mismo hecho en dos tablas que pueden discrepar. Lo que si se audita del
  *     modulo es quien CONFIGURO la regla y quien la probo a mano.
+ *   - `PicoReportes` — lo crea el sistema (pipeline post-reporte), no una persona,
+ *     y ya es su propio registro con fecha y umbral usado. Lo que se audita es
+ *     quien cambio `picoFactor`/`picoMinReportes` (configuracion de criticidad).
  */
 
 /** Grupos del catalogo. Ordenan el filtro del panel. */
@@ -217,6 +220,13 @@ export const ACCIONES = {
     operacion: 'CREAR',
     entidad: 'Reporte',
     etiqueta: 'Envio de reporte ciudadano',
+    grupo: 'Reportes ciudadanos',
+  },
+  REPORTE_EXPORTAR: {
+    accion: 'reporte.exportar',
+    operacion: 'ACCESO',
+    entidad: 'Reporte',
+    etiqueta: 'Exportacion anonimizada de reportes',
     grupo: 'Reportes ciudadanos',
   },
 

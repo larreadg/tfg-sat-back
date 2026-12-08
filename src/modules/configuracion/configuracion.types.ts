@@ -34,6 +34,8 @@ export interface ConfiguracionDTO {
   ventanaDias: number;
   minReportes: number;
   agruparPorSistema: boolean;
+  picoFactor: number;
+  picoMinReportes: number;
   limitesAntiabuso: Prisma.JsonValue;
   bonusVulnerable: number;
   activa: boolean;

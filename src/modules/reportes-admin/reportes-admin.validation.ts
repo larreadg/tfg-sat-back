@@ -38,9 +38,24 @@ export const listarReportesQuerySchema = z.object({
     }),
 });
 
+/**
+ * Exportacion anonimizada (B4.6). Solo el rango de fechas: los demas filtros del
+ * listado (telefono, bbox) no tienen sentido para un volcado de analisis.
+ */
+export const exportarReportesQuerySchema = z
+  .object({
+    desde: z.coerce.date().optional(),
+    hasta: z.coerce.date().optional(),
+  })
+  .refine((q) => !q.desde || !q.hasta || q.desde <= q.hasta, {
+    message: '`desde` no puede ser posterior a `hasta`.',
+    path: ['desde'],
+  });
+
 export const reporteIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
 export type ListarReportesQuery = z.infer<typeof listarReportesQuerySchema>;
+export type ExportarReportesQuery = z.infer<typeof exportarReportesQuerySchema>;
 export type ReporteIdParam = z.infer<typeof reporteIdParamSchema>;

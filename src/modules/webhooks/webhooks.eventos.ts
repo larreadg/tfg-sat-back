@@ -138,6 +138,22 @@ export const EVENTOS: DefinicionEvento[] = [
       { clave: 'coordenadas', descripcion: 'Centro del punto critico', ejemplo: '-25.2867, -57.3333' },
     ],
   },
+  {
+    valor: EventoWebhook.PICO_REPORTES,
+    label: 'Pico de reportes en un distrito',
+    descripcion:
+      'Un distrito junto en los ultimos 7 dias bastantes mas reportes que lo habitual (su media de las 8 semanas anteriores). Avisa una sola vez por distrito y semana. El umbral se ajusta en el motor de criticidad.',
+    condiciones: [],
+    variables: [
+      ...VARIABLES_COMUNES,
+      { clave: 'distrito', descripcion: 'Distrito del pico', ejemplo: 'Lambare' },
+      { clave: 'departamento', descripcion: 'Departamento', ejemplo: 'Central' },
+      { clave: 'reportes', descripcion: 'Reportes de los ultimos 7 dias', ejemplo: '9' },
+      { clave: 'mediaBase', descripcion: 'Media semanal de las 8 semanas anteriores', ejemplo: '2.5' },
+      { clave: 'razon', descripcion: 'Cuantas veces la media', ejemplo: '3.6 veces' },
+      { clave: 'semana', descripcion: 'Lunes de la semana del pico', ejemplo: '2026-12-07' },
+    ],
+  },
 ];
 
 export const ACCIONES: DefinicionAccion[] = [

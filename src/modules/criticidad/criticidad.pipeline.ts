@@ -6,6 +6,7 @@ import { enriquecerUbicacionReporte } from '../../shared/services/geocoding.serv
 import { recalcularCriticidad } from './criticidad.service';
 import { generarAlertaDeReporte } from '../alertas/alertas.service';
 import { evaluarPuntoCritico } from '../puntos-criticos/puntos-criticos.service';
+import { evaluarPicoDeReporte } from '../analisis/analisis.picos.service';
 
 /**
  * Post-envio: solo criticidad PRELIMINAR (sin F4, la IA aun no corrio). No genera
@@ -17,6 +18,9 @@ export async function procesarReportePostEnvio(reporteId: number): Promise<void>
   // ubicacion legible disponible para el analista apenas entra el reporte.
   await enriquecerUbicacionReporte(reporteId);
   await recalcularCriticidad(reporteId);
+  // Picos por distrito (B4.5): no esperan a la IA, porque cuentan volumen y no
+  // gravedad. Necesitan el distrito, por eso van despues de la geocodificacion.
+  await evaluarPicoDeReporte(reporteId);
 }
 
 /**
@@ -35,6 +39,9 @@ export async function procesarReportePostIa(reporteId: number): Promise<void> {
   // del envio, aca se reintenta. Es no-op si el reporte ya quedo geocodificado.
   await enriquecerUbicacionReporte(reporteId);
   await recalcularCriticidad(reporteId);
+  // Por si al envio la geocodificacion fallo: recien ahora hay distrito. Si el
+  // pico ya se registro esta semana, es una sola consulta.
+  await evaluarPicoDeReporte(reporteId);
 
   const evaluacion = await prisma.evaluacionIa.findUnique({
     where: { reporteId },

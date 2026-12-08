@@ -57,6 +57,14 @@ const PERMISOS_EXTRA = [
    * tres permisos que no corresponden a ningun endpoint y que, peor, sugieren que
    * el log se puede tocar.
    */
+  /**
+   * Exportacion anonimizada de reportes (B4.6). No es `reporte.ver`: es sacar
+   * datos en bloque del sistema, aunque sin PII, y lo decide el ADMIN.
+   */
+  {
+    nombre: 'reporte.exportar',
+    descripcion: 'Permite descargar el CSV anonimizado de reportes para analisis externo.',
+  },
   {
     nombre: 'auditoria.ver',
     descripcion: 'Permite consultar la bitacora de auditoria del sistema.',

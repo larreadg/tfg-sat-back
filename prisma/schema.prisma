@@ -95,6 +95,8 @@ enum EventoWebhook {
   ALERTA_ESCALADA
   ALERTA_ESTADO_CAMBIADO
   PUNTO_CRITICO_CONSOLIDADO
+  /// Un distrito recibio en 7 dias bastantes mas reportes que su linea de base (B4.5).
+  PICO_REPORTES
 }
 
 /// Que hace una regla cuando se dispara.
@@ -454,6 +456,7 @@ model Reporte {
   evaluacionIa       EvaluacionIa?
   desgloseFactores   DesgloseFactores?
   alertas            Alerta[]
+  picos              PicoReportes[]
   fechaCreacion      DateTime          @default(now())
   fechaActualizacion DateTime          @updatedAt
 
@@ -572,6 +575,11 @@ model ConfiguracionCriticidad {
   /// F1 y los puntos criticos solo agrupan reportes del mismo tipo de sistema
   /// (`shared/agrupamiento.ts`). Plan de comentarios de expertas, B2.2.
   agruparPorSistema      Boolean            @default(true)
+  /// Picos por distrito (B4.5): hay pico si los reportes de los ultimos 7 dias
+  /// llegan a `picoFactor` veces la media semanal de las 8 semanas previas Y a
+  /// `picoMinReportes`.
+  picoFactor             Decimal            @default(2) @db.Decimal(4, 2)
+  picoMinReportes        Int                @default(5)
   limitesAntiabuso       Json // {otpPorHora, reportesPor24h}
   bonusVulnerable        Decimal            @default(0.5) @db.Decimal(4, 2)
   activa                 Boolean            @default(false)
@@ -719,6 +727,32 @@ model CambioEstadoAlerta {
   organismoId           Int?
   organismo             Organismo?             @relation(fields: [organismoId], references: [id])
   fechaCreacion         DateTime               @default(now())
+}
+
+/// Pico de reportes en un distrito contra su linea de base (B4.5, NHMRC). Se
+/// registra UNA vez por distrito y semana (`semana` = lunes, hora local): es lo
+/// que evita mandar el mismo aviso con cada reporte de la semana. Lo escribe el
+/// pipeline post-reporte; no tiene ABM.
+model PicoReportes {
+  id              Int      @id @default(autoincrement())
+  /// '' si la geocodificacion no resolvio el departamento.
+  departamento    String   @default("")
+  distrito        String
+  semana          DateTime @db.Date
+  /// Reportes del distrito en los 7 dias previos a la deteccion.
+  reportesVentana Int
+  /// Media semanal de las 8 semanas anteriores a esa ventana.
+  mediaBase       Decimal  @db.Decimal(8, 2)
+  /// Parametros con los que se detecto (la configuracion puede cambiar despues).
+  factorUmbral    Decimal  @db.Decimal(4, 2)
+  minReportes     Int
+  /// Reporte cuya llegada lo disparo.
+  reporteId       Int?
+  reporte         Reporte? @relation(fields: [reporteId], references: [id], onDelete: SetNull)
+  fechaCreacion   DateTime @default(now())
+
+  @@unique([departamento, distrito, semana])
+  @@index([fechaCreacion])
 }
 
 /// Agrupacion geografica de reportes cercanos en una ventana temporal (ERS

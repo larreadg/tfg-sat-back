@@ -101,3 +101,136 @@ export interface AnalisisResumenDTO {
   canales: { canal: Canal; cantidad: number }[];
   topPuntosCriticos: PuntoCriticoTopDTO[];
 }
+
+// --- Fase 4: vigilancia para salud publica -----------------------------------
+
+export type SenalDTO = 'color' | 'particulas' | 'olor' | 'sabor' | 'servicio' | 'malestar';
+
+export interface ConteoSenalDTO {
+  con: number;
+  /** Reportes que respondieron la pregunta (denominador del porcentaje). */
+  respondidas: number;
+  porcentaje: number | null;
+}
+
+export interface GrupoPerfilDTO {
+  /** Codigo de la opcion de la fuente o de la categoria JMP. */
+  clave: string;
+  etiqueta: string;
+  reportes: number;
+  criticidadPromedio: number | null;
+  senales: Record<SenalDTO, ConteoSenalDTO>;
+}
+
+/** B4.1: perfil de señales por fuente del agua. */
+export interface PerfilFuentesDTO {
+  periodo: { desde: Date; hasta: Date };
+  totalReportes: number;
+  porFuente: GrupoPerfilDTO[];
+  porCategoria: GrupoPerfilDTO[];
+}
+
+export interface ZonaRecurrenteDTO {
+  departamento: string | null;
+  distrito: string;
+  barrio: string | null;
+  reportes: number;
+  /** Meses distintos con al menos un reporte, dentro de la ventana. */
+  mesesConReportes: number;
+  personas: number;
+  alertas: number;
+  ultimoReporte: Date;
+}
+
+/** B4.2: zonas que vuelven a reportar. */
+export interface RecurrenciaDTO {
+  meses: number;
+  desde: Date;
+  zonas: ZonaRecurrenteDTO[];
+  /** Reportes de la ventana sin distrito (la geocodificacion no lo resolvio). */
+  reportesSinUbicacion: number;
+}
+
+export interface DiaMalestarDTO {
+  fecha: string;
+  reportes: number;
+  conMalestar: number;
+}
+
+export interface DistritoMalestarDTO {
+  departamento: string | null;
+  distrito: string | null;
+  reportes: number;
+  conMalestar: number;
+  porcentaje: number | null;
+}
+
+/** B4.3: vigilancia de malestar (la señal sindromica de la EPA). */
+export interface MalestarDTO {
+  periodo: { desde: Date; hasta: Date };
+  totalReportes: number;
+  /** Reportes que respondieron la pregunta de malestar. */
+  respondieron: number;
+  conMalestar: number;
+  serie: DiaMalestarDTO[];
+  porDistrito: DistritoMalestarDTO[];
+}
+
+export interface TiempoDTO {
+  /** Minutos. */
+  promedio: number | null;
+  mediana: number | null;
+  casos: number;
+}
+
+export interface SemanaDesempenoDTO {
+  /** Lunes de la semana, `YYYY-MM-DD`. */
+  semana: string;
+  reportes: number;
+  reportantes: number;
+}
+
+/** B4.4: desempeño del sistema con los objetivos de la EPA. */
+export interface DesempenoDTO {
+  periodo: { desde: Date; hasta: Date };
+  cobertura: {
+    reportes: number;
+    conDistrito: number;
+    porcentajeUbicado: number | null;
+    distritos: number;
+    barrios: number;
+  };
+  oportunidad: {
+    reporteAAlerta: TiempoDTO;
+    alertaARevision: TiempoDTO;
+    alertaACierre: TiempoDTO;
+  };
+  ocurrencia: {
+    alertas: number;
+    porResultado: { resultado: string; cantidad: number }[];
+    /** Cerradas o descartadas con resultado. */
+    verificadas: number;
+    confirmadas: number;
+    /** Confirmadas sobre (confirmadas + no confirmadas + no validas); SIN_VERIFICAR no cuenta. */
+    tasaConfirmacion: number | null;
+  };
+  sostenibilidad: {
+    reportantes: number;
+    /** Personas con 2 o mas reportes en el periodo. */
+    reportantesRepetidos: number;
+    semanas: SemanaDesempenoDTO[];
+  };
+}
+
+export interface PicoDTO {
+  id: number;
+  departamento: string | null;
+  distrito: string;
+  semana: string;
+  reportesVentana: number;
+  mediaBase: number;
+  factorUmbral: number;
+  minReportes: number;
+  reporteCodigoPublico: string | null;
+  fechaCreacion: Date;
+}

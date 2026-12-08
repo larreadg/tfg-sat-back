@@ -625,6 +625,36 @@ function contextoDePrueba(evento: EventoWebhook): ContextoEvento {
           },
         },
       };
+
+    case EventoWebhook.PICO_REPORTES:
+      return {
+        ...base,
+        nivel: undefined,
+        estadoDestino: undefined,
+        variables: {
+          ...comunes,
+          distrito: 'PRUEBA Lambare',
+          departamento: 'Central',
+          reportes: '9',
+          mediaBase: '2.5',
+          razon: '3.6 veces',
+          semana: '2026-12-07',
+        },
+        cargaUtil: {
+          ...base.cargaUtil,
+          pico: {
+            id: 999,
+            departamento: 'Central',
+            distrito: 'PRUEBA Lambare',
+            semana: '2026-12-07',
+            reportesVentana: 9,
+            mediaBase: 2.5,
+            razon: 3.6,
+            factorUmbral: 2,
+            minReportes: 5,
+          },
+        },
+      };
   }
 }
 

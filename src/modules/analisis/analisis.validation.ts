@@ -19,3 +19,10 @@ export const resumenQuerySchema = z
   });
 
 export type ResumenQuery = z.infer<typeof resumenQuerySchema>;
+
+/** Recurrencia por zona (B4.2): cuantos meses hacia atras se miran. */
+export const recurrenciaQuerySchema = z.object({
+  meses: z.coerce.number().int().min(1).max(36).default(12),
+});
+
+export type RecurrenciaQuery = z.infer<typeof recurrenciaQuerySchema>;

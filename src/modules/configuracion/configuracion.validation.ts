@@ -222,6 +222,13 @@ export const actualizarConfiguracionSchema = z.object({
    * que todavia no lo manda no lo apague sin querer.
    */
   agruparPorSistema: z.boolean().optional().default(true),
+  /**
+   * Picos por distrito (B4.5): reportes de 7 dias contra `picoFactor` veces la
+   * media de las 8 semanas previas, con al menos `picoMinReportes`. Opcionales
+   * con default para no romper a un cliente que todavia no los manda.
+   */
+  picoFactor: z.number().min(1).max(10).optional().default(2),
+  picoMinReportes: z.number().int().min(1).max(100).optional().default(5),
   limitesAntiabuso: limitesSchema,
   /**
    * LEGADO. Era el monto del bonus por lugar vulnerable, cuando esa regla estaba

@@ -42,9 +42,15 @@ const ETIQUETA_FACTOR: Record<PromedioFactorDTO['factor'], string> = {
  * Postgres. Por eso las consultas crudas reciben el ISO string casteado a
  * `::timestamp` (mismo criterio que guarda Prisma: UTC naive).
  */
-export async function obtenerResumen(filtros: ResumenQuery): Promise<AnalisisResumenDTO> {
+/** Periodo efectivo de una consulta: sin rango, los ultimos `DIAS_POR_DEFECTO` dias. */
+export function resolverPeriodo(filtros: ResumenQuery): { desde: Date; hasta: Date } {
   const hasta = filtros.hasta ?? new Date();
   const desde = filtros.desde ?? new Date(hasta.getTime() - DIAS_POR_DEFECTO * MS_POR_DIA);
+  return { desde, hasta };
+}
+
+export async function obtenerResumen(filtros: ResumenQuery): Promise<AnalisisResumenDTO> {
+  const { desde, hasta } = resolverPeriodo(filtros);
   const rango = { gte: desde, lte: hasta };
 
   const [situacion, tendencia, factores, ia, gestion, canales, topPuntosCriticos] = await Promise.all([
@@ -340,12 +346,12 @@ function aNumero(valor: Prisma.Decimal | number | null): number | null {
 }
 
 /** `YYYY-MM-DD` de un dia ya cortado en hora local por Postgres. */
-function aClaveDia(dia: Date): string {
+export function aClaveDia(dia: Date): string {
   return dia.toISOString().slice(0, 10);
 }
 
 /** Todas las claves `YYYY-MM-DD` del rango, para completar los dias vacios. */
-function clavesDelRango(desde: Date, hasta: Date): string[] {
+export function clavesDelRango(desde: Date, hasta: Date): string[] {
   const claves: string[] = [];
   const cursor = new Date(desde.getFullYear(), desde.getMonth(), desde.getDate());
   const fin = new Date(hasta.getFullYear(), hasta.getMonth(), hasta.getDate());

@@ -172,3 +172,35 @@ export function contextoPuntoCritico(punto: DatosPuntoCritico): ContextoEvento {
     },
   };
 }
+
+export interface DatosPicoReportes {
+  id: number;
+  departamento: string | null;
+  distrito: string;
+  /** Lunes de la semana del pico, `YYYY-MM-DD`. */
+  semana: string;
+  reportesVentana: number;
+  mediaBase: number;
+  /** Cuantas veces la media; null si la base era 0. */
+  razon: number | null;
+  factorUmbral: number;
+  minReportes: number;
+}
+
+/** B4.5. Sin PII: un distrito y conteos. */
+export function contextoPicoReportes(pico: DatosPicoReportes): ContextoEvento {
+  const b = base(EventoWebhook.PICO_REPORTES);
+  return {
+    ...b,
+    variables: {
+      ...b.variables,
+      distrito: pico.distrito,
+      departamento: pico.departamento ?? 'sin departamento',
+      reportes: String(pico.reportesVentana),
+      mediaBase: String(pico.mediaBase),
+      razon: pico.razon === null ? 'sin reportes previos' : `${pico.razon} veces`,
+      semana: pico.semana,
+    },
+    cargaUtil: { ...b.cargaUtil, pico },
+  };
+}

@@ -23,6 +23,8 @@ export const PERMISOS = {
   PERMISOS_VER: 'permiso.ver',
 
   REPORTES_VER: 'reporte.ver',
+  // Exportacion anonimizada (B4.6). Solo ADMIN; no esta en ORGANISMO_PERMISOS.
+  REPORTES_EXPORTAR: 'reporte.exportar',
   EVALUACIONES_VER: 'evaluacion_ia.ver',
   // PII del ciudadano (telefono). Lo tiene ADMIN; ORGANISMO no.
   USUARIOS_CIUDADANOS_VER: 'usuario_ciudadano.ver',
