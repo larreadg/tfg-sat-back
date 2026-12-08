@@ -11,8 +11,18 @@ export const muestraIdParamSchema = z.object({
 const resultadoSchema = z
   .object({
     parametroId: z.coerce.number().int().positive(),
-    // Concentraciones, conteos y pH: nunca negativos.
-    valor: z.number().finite().min(0).max(1_000_000).nullable().optional(),
+    // Concentraciones, conteos y pH: nunca negativos. Hasta 4 decimales, los de
+    // la columna (`Decimal(12, 4)`): con mas, Postgres redondea sin avisar y se
+    // guardaria otro numero que el informado (0,00004 quedaba en 0).
+    valor: z
+      .number()
+      .finite()
+      .min(0)
+      .max(1_000_000)
+      // El JSON llega con la representacion mas corta del numero: `0.1234` -> "0.1234".
+      .refine((n) => /^\d+(\.\d{1,4})?$/.test(String(n)), 'El valor admite hasta 4 decimales.')
+      .nullable()
+      .optional(),
     aceptable: z.boolean().nullable().optional(),
   })
   .refine((r) => (r.valor != null) !== (r.aceptable != null), {
@@ -23,7 +33,10 @@ export const crearMuestraBodySchema = z.object({
   fechaMuestra: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha debe tener el formato YYYY-MM-DD')
-    .refine((valor) => !Number.isNaN(Date.parse(`${valor}T00:00:00Z`)), 'La fecha no existe.'),
+    .refine((valor) => !Number.isNaN(Date.parse(`${valor}T00:00:00Z`)), 'La fecha no existe.')
+    // Control de tipeo: el sistema no tiene muestras de antes de 2000. La fecha
+    // futura se rechaza en el servicio, contra el dia de hoy en Paraguay.
+    .refine((valor) => valor >= '2000-01-01', 'La fecha de la muestra es anterior al 2000.'),
   puntoMuestreo: z.string().trim().min(1, 'Indica donde se tomo la muestra.').max(200),
   laboratorio: z.string().trim().min(1, 'Indica el laboratorio.').max(200),
   observacion: z

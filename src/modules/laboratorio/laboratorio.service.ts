@@ -3,7 +3,7 @@ import { prisma } from '../../config/prisma';
 import { registrarAuditoria } from '../auditoria/auditoria.registro';
 import { BadRequestError, NotFoundError } from '../../shared/utils/errors';
 import { AutorDTO } from '../alertas/alertas.seguimiento.types';
-import { cumpleLimite, sugerenciaVerificacion } from './laboratorio.calidad';
+import { cumpleLimite, resultadosParaAuditoria, sugerenciaVerificacion } from './laboratorio.calidad';
 import { CrearMuestraBody } from './laboratorio.validation';
 import {
   CatalogoParametrosDTO,
@@ -207,7 +207,7 @@ export async function crearMuestra(
       fechaMuestra: dto.fechaMuestra,
       puntoMuestreo: dto.puntoMuestreo,
       laboratorio: dto.laboratorio,
-      resultados: dto.resultados.map((r) => ({ codigo: r.codigo, valor: r.valor, aceptable: r.aceptable, cumple: r.cumple })),
+      resultados: resultadosParaAuditoria(dto.resultados, true),
     },
     metadatos: { alertaId },
   });
@@ -236,7 +236,7 @@ export async function eliminarMuestra(muestraId: number): Promise<void> {
       fechaMuestra: dto.fechaMuestra,
       puntoMuestreo: dto.puntoMuestreo,
       laboratorio: dto.laboratorio,
-      resultados: dto.resultados.map((r) => ({ codigo: r.codigo, valor: r.valor, aceptable: r.aceptable })),
+      resultados: resultadosParaAuditoria(dto.resultados, false),
     },
     metadatos: { alertaId: dto.alertaId },
   });

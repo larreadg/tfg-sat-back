@@ -48,3 +48,32 @@ export function cumpleLimite(limite: LimiteParametro, resultado: ValorResultado)
 export function sugerenciaVerificacion(fueraDeNorma: number): 'CONFIRMADO_LABORATORIO' | null {
   return fueraDeNorma > 0 ? 'CONFIRMADO_LABORATORIO' : null;
 }
+
+/** Un resultado tal como lo describe la bitacora de auditoria. */
+export interface ResultadoAuditable {
+  parametro: string;
+  medido: number | null;
+  aceptable: boolean | null;
+  cumple?: boolean | null;
+}
+
+/**
+ * Resultados de una muestra para `datosNuevos`/`datosPrevios` de la auditoria.
+ *
+ * Los nombres NO son los del DTO (`codigo`, `valor`) a proposito: el saneador de
+ * la bitacora (`auditoria.sanear.ts`) tapa por nombre exacto `codigo` (el OTP) y
+ * `valor` (el de una cabecera de webhook), y con esos nombres la entrada quedaba
+ * en `[oculto]`. Como una muestra no se edita —se elimina y se vuelve a cargar—,
+ * la bitacora es el unico lugar donde queda lo que decia la version borrada.
+ */
+export function resultadosParaAuditoria(
+  resultados: readonly { codigo: string; valor: number | null; aceptable: boolean | null; cumple?: boolean | null }[],
+  incluirCumple: boolean,
+): ResultadoAuditable[] {
+  return resultados.map((r) => ({
+    parametro: r.codigo,
+    medido: r.valor,
+    aceptable: r.aceptable,
+    ...(incluirCumple && { cumple: r.cumple ?? null }),
+  }));
+}
