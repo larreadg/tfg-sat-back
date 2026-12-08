@@ -5,7 +5,7 @@ import { BadRequestError } from '../../shared/utils/errors';
 import { registrarAuditoria } from '../auditoria/auditoria.registro';
 import { CODIGO_PREGUNTA_FUENTE, clasificarFuente } from '../../shared/fuente-agua';
 import { filaCsv, redondear } from '../analisis/analisis.vigilancia';
-import { claveSeudonimo, seudonimoReportante } from './reportes-admin.seudonimo';
+import { claveSeudonimo, fechaAHora, idFilaExportacion, seudonimoReportante } from './reportes-admin.seudonimo';
 import { ExportarReportesQuery } from './reportes-admin.validation';
 
 /**
@@ -28,6 +28,8 @@ export interface ArchivoCsv {
  *
  * Lo que NO sale, a proposito:
  *   - el telefono, ni el id del ciudadano: va un seudonimo estable (HMAC);
+ *   - el `codigoPublico` (va una clave de fila HMAC) ni la hora exacta (va a la
+ *     hora): los dos permiten volver al reporte desde el panel o la bitacora;
  *   - la `descripcion`: es texto libre y la gente escribe su nombre, su
  *     direccion o la del vecino. No hay forma segura de limpiarlo;
  *   - la calle y la direccion geocodificadas, y la coordenada GPS cruda;
@@ -49,7 +51,7 @@ export async function exportarReportesCsv(filtros: ExportarReportesQuery): Promi
     where,
     orderBy: { fechaCreacion: 'asc' },
     select: {
-      codigoPublico: true,
+      id: true,
       canal: true,
       fechaCreacion: true,
       latitud: true,
@@ -84,8 +86,8 @@ export async function exportarReportesCsv(filtros: ExportarReportesQuery): Promi
   ].sort();
 
   const encabezado = [
-    'codigo',
-    'fecha_utc',
+    'fila',
+    'fecha_hora_utc',
     'canal',
     'encuesta_version',
     'reportante',
@@ -125,8 +127,8 @@ export async function exportarReportesCsv(filtros: ExportarReportesQuery): Promi
 
     lineas.push(
       filaCsv([
-        reporte.codigoPublico,
-        reporte.fechaCreacion.toISOString(),
+        idFilaExportacion(reporte.id, clave),
+        fechaAHora(reporte.fechaCreacion),
         reporte.canal,
         reporte.encuesta.version,
         seudonimoReportante(reporte.usuarioCiudadanoId, clave),

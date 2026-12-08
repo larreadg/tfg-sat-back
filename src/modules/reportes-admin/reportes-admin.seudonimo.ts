@@ -27,3 +27,24 @@ export function seudonimoReportante(usuarioCiudadanoId: number, clave: Buffer): 
   const hash = createHmac('sha256', clave).update(String(usuarioCiudadanoId)).digest('hex');
   return `R-${hash.slice(0, LARGO_SEUDONIMO)}`;
 }
+
+/**
+ * Clave de fila del CSV. NO se exporta el `codigoPublico`: es la clave con la que
+ * el panel, la bitacora y la consulta publica de estado nombran al reporte, asi
+ * que volveria a ligar la fila con el reporte (y, desde ahi, con el telefono).
+ * Mismo HMAC, otro dominio (`reporte:`), para que nunca coincida con un
+ * seudonimo de reportante.
+ */
+export function idFilaExportacion(reporteId: number, clave: Buffer): string {
+  const hash = createHmac('sha256', clave).update(`reporte:${reporteId}`).digest('hex');
+  return `F-${hash.slice(0, LARGO_SEUDONIMO)}`;
+}
+
+/**
+ * Fecha recortada a la hora (UTC). Al milisegundo se podria cruzar con la
+ * `fechaCreacion` de la bitacora de auditoria y recuperar el reporte; la hora
+ * alcanza para cualquier analisis de series.
+ */
+export function fechaAHora(fecha: Date): string {
+  return `${fecha.toISOString().slice(0, 13)}:00Z`;
+}
