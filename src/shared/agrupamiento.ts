@@ -64,6 +64,29 @@ export interface ReporteAgrupable {
   conSenal: boolean;
 }
 
+/**
+ * Si un reporte ya clasificado pertenece al grupo de un punto critico de tipo
+ * `tipoGrupo`. Es la misma regla que `seleccionarGrupo`, mirada desde el punto ya
+ * formado: la usan el detalle y la derivacion sugerida de su alerta, para mostrar
+ * y contar los reportes del punto y no todos los del area.
+ *
+ * - `null` (se formo sin agrupar por sistema, o antes de B2.2): basta con señal.
+ * - Tipo concreto: ese tipo o DESCONOCIDO, con señal.
+ * - DESCONOCIDO: solo desconocidos, con señal.
+ */
+export function perteneceAlGrupo(
+  reporte: { tipoSistema: TipoSistemaAgua; conSenal: boolean },
+  tipoGrupo: TipoSistemaAgua | null,
+): boolean {
+  if (!reporte.conSenal) {
+    return false;
+  }
+  if (tipoGrupo === null) {
+    return true;
+  }
+  return reporte.tipoSistema === tipoGrupo || reporte.tipoSistema === 'DESCONOCIDO';
+}
+
 export function ciudadanosDistintos(reportes: readonly { ciudadanoId: number }[]): number {
   return new Set(reportes.map((r) => r.ciudadanoId)).size;
 }

@@ -1,4 +1,4 @@
-import { EstadoAlerta, EstadoEvaluacionIa, Prisma, ResultadoVerificacion } from '@prisma/client';
+import { EstadoAlerta, EstadoEvaluacionIa, Prisma, ResultadoVerificacion, TipoSistemaAgua } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { distanciaHaversineMetros } from '../../shared/utils/geo';
 import { ParametrosGeo, obtenerParametrosGeo } from '../../shared/services/config-geo.service';
@@ -26,6 +26,8 @@ import { registrarAuditoria } from '../auditoria/auditoria.registro';
 import { organismoActivo, resumenOrganismo } from '../organismos/organismos.service';
 import { ReporteParaDerivar, sugerirDerivacion } from '../organismos/organismos.derivacion';
 import { CODIGO_PREGUNTA_FUENTE } from '../../shared/fuente-agua';
+import { perteneceAlGrupo } from '../../shared/agrupamiento';
+import { clasificarReportes } from '../../shared/services/agrupamiento.service';
 import {
   contextoAlertaCreada,
   contextoAlertaEscalada,
@@ -503,10 +505,11 @@ export async function obtenerAlertaDetalle(alertaId: number): Promise<AlertaDeta
     await obtenerParametrosGeo(),
   );
 
-  const reportes =
+  const delArea =
     centro && ventanaInicio && ventanaFin
       ? await reportesDelArea(centro, radioMetros, ventanaInicio, ventanaFin, alerta.reporteId)
       : [];
+  const reportes = alerta.puntoCritico ? await soloDelPunto(delArea, alerta.puntoCritico.tipoSistema) : delArea;
 
   // Contadores de las pestañas del modal (comentarios, archivos, tareas). Van
   // aca para que abrir una alerta siga siendo UNA request.
@@ -627,8 +630,8 @@ export async function sugerirDerivacionAlerta(alertaId: number): Promise<Derivac
   if (alerta.puntoCritico) {
     const area = areaDeAlerta(alerta, await obtenerParametrosGeo());
     if (area.centro && area.ventanaInicio && area.ventanaFin) {
-      const grupo = await reportesDelArea(area.centro, area.radioMetros, area.ventanaInicio, area.ventanaFin, null);
-      reporteIds = grupo.map((r) => r.id);
+      const delArea = await reportesDelArea(area.centro, area.radioMetros, area.ventanaInicio, area.ventanaFin, null);
+      reporteIds = (await soloDelPunto(delArea, alerta.puntoCritico.tipoSistema)).map((r) => r.id);
     }
   } else if (alerta.reporteId) {
     reporteIds = [alerta.reporteId];
@@ -646,6 +649,26 @@ export async function sugerirDerivacionAlerta(alertaId: number): Promise<Derivac
     motivo: sugerencia.motivo,
     reportesAnalizados: reporteIds.length,
   };
+}
+
+/**
+ * De los reportes del area de un punto critico, los que forman su grupo (con
+ * señal y del mismo tipo de sistema, `shared/agrupamiento.ts`). Sin esto el
+ * detalle de la alerta de un punto de la red mostraba tambien los pozos de al
+ * lado y los reportes sin señal, y la derivacion sugerida los contaba. Renumera
+ * `orden`, que es el numero de cada pin en el mapa.
+ */
+async function soloDelPunto(
+  reportes: AlertaReporteDTO[],
+  tipoSistema: TipoSistemaAgua | null,
+): Promise<AlertaReporteDTO[]> {
+  const clasificacion = await clasificarReportes(reportes.map((r) => r.id));
+  return reportes
+    .filter((r) => {
+      const c = clasificacion.get(r.id);
+      return c !== undefined && perteneceAlGrupo(c, tipoSistema);
+    })
+    .map((r, indice) => ({ ...r, orden: indice + 1 }));
 }
 
 const CODIGO_PREGUNTA_MALESTAR = 'AGUA_MALESTAR';

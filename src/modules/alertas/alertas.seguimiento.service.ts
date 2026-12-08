@@ -48,11 +48,13 @@ function autorDTO(usuario: UsuarioConPersona): AutorDTO {
 }
 
 /** 404 si la alerta no existe: todo el seguimiento cuelga de una alerta real. */
-async function asegurarAlerta(alertaId: number): Promise<void> {
-  const alerta = await prisma.alerta.findUnique({ where: { id: alertaId }, select: { id: true } });
+/** 404 si no existe. Devuelve el organismo al que esta derivada (para los responsables). */
+async function asegurarAlerta(alertaId: number): Promise<{ organismoId: number | null }> {
+  const alerta = await prisma.alerta.findUnique({ where: { id: alertaId }, select: { organismoId: true } });
   if (!alerta) {
     throw new NotFoundError('La alerta no existe.');
   }
+  return alerta;
 }
 
 // ---------------------------------------------------------------------------
@@ -469,14 +471,14 @@ export async function listarTareas(alertaId: number): Promise<TareasAlertaDTO> {
   return { items, resumen: resumirTareas(items) };
 }
 
-/** 404 si el responsable no puede ni ver la alerta: asignarsela seria un bug. */
-async function asegurarResponsableAsignable(responsableId: number): Promise<void> {
+/** 400 si el responsable no puede ni ver ESTA alerta: asignarsela seria un bug. */
+async function asegurarResponsableAsignable(responsableId: number, organismoIdAlerta: number | null): Promise<void> {
   const usuario = await prisma.usuario.findFirst({
-    where: { id: responsableId, activo: true, ...FILTRO_PUEDE_VER_ALERTAS },
+    where: { id: responsableId, activo: true, ...filtroPuedeVerAlerta(organismoIdAlerta) },
     select: { id: true },
   });
   if (!usuario) {
-    throw new BadRequestError('El responsable elegido no puede acceder a las alertas.');
+    throw new BadRequestError('El responsable elegido no puede acceder a esta alerta.');
   }
 }
 
@@ -485,10 +487,10 @@ export async function crearTarea(
   usuarioId: number,
   body: CrearTareaBody,
 ): Promise<TareaAlertaDTO> {
-  await asegurarAlerta(alertaId);
+  const { organismoId } = await asegurarAlerta(alertaId);
 
   if (body.responsableId) {
-    await asegurarResponsableAsignable(body.responsableId);
+    await asegurarResponsableAsignable(body.responsableId, organismoId);
   }
 
   // Al final de la lista. El orden explicito deja la puerta abierta a reordenar
@@ -573,7 +575,8 @@ export async function actualizarTarea(
   }
   if ('responsableId' in body) {
     if (body.responsableId) {
-      await asegurarResponsableAsignable(body.responsableId);
+      const { organismoId } = await asegurarAlerta(actual.alertaId);
+      await asegurarResponsableAsignable(body.responsableId, organismoId);
       data.responsable = { connect: { id: body.responsableId } };
     } else {
       data.responsable = { disconnect: true };
@@ -660,20 +663,42 @@ const FILTRO_PUEDE_VER_ALERTAS = {
   },
 } as const;
 
+/** Rol sembrado para el personal de un organismo destinatario. */
+const ROL_ORGANISMO = 'ORGANISMO';
+
+/**
+ * Quien puede ver UNA alerta en particular: tener `alerta.ver` no alcanza desde la
+ * Fase 3. Es el mismo criterio que `organismoDelUsuario` (alertas.service.ts):
+ *  - sin organismo y sin el rol ORGANISMO: ve todas;
+ *  - con organismo: solo las derivadas a ese organismo;
+ *  - rol ORGANISMO sin organismo: ninguna (falla cerrado).
+ */
+function filtroPuedeVerAlerta(organismoIdAlerta: number | null): Prisma.UsuarioWhereInput {
+  const alcance: Prisma.UsuarioWhereInput[] = [
+    { organismoId: null, roles: { none: { rol: { nombre: ROL_ORGANISMO } } } },
+  ];
+  if (organismoIdAlerta !== null) {
+    alcance.push({ organismoId: organismoIdAlerta });
+  }
+  return { ...FILTRO_PUEDE_VER_ALERTAS, OR: alcance };
+}
+
 /**
  * A quien se le puede asignar una tarea de esta alerta.
  *
- * El filtro es "quien puede VER la alerta", no "todos los usuarios": asignarle
+ * El filtro es "quien puede VER esta alerta", no "todos los usuarios": asignarle
  * un pendiente a alguien que no puede abrirla es un bug de producto. Y el DTO es
  * a proposito minimo (id + nombre, sin correo, documento ni telefono) porque la
  * ruta pide `alerta.seguimiento`, no `usuario.ver`: no es una puerta de atras
  * para enumerar el padron de usuarios.
  */
 export async function listarResponsables(alertaId: number): Promise<ResponsableDTO[]> {
-  await asegurarAlerta(alertaId);
+  const { organismoId } = await asegurarAlerta(alertaId);
 
+  // Tampoco lista al personal de OTROS organismos: no podrian abrir la tarea y,
+  // de paso, un usuario de ERSSAN no tiene por que ver quien trabaja en DIGESA.
   const usuarios = await prisma.usuario.findMany({
-    where: { activo: true, ...FILTRO_PUEDE_VER_ALERTAS },
+    where: { activo: true, ...filtroPuedeVerAlerta(organismoId) },
     select: SELECT_AUTOR,
     orderBy: [{ persona: { apellidos: 'asc' } }, { persona: { nombres: 'asc' } }],
     take: 200,

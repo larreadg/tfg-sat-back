@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   OPCIONES_NEUTRAS,
   ciudadanosDistintos,
+  perteneceAlGrupo,
   seleccionarGrupo,
   tieneSenal,
   type ReporteAgrupable,
@@ -91,4 +92,24 @@ test('solo desconocidos: el grupo es de desconocidos', () => {
   const grupo = seleccionarGrupo([r(1, 1, 'DESCONOCIDO'), r(2, 2, 'DESCONOCIDO')], 'DESCONOCIDO', true);
   assert.equal(grupo.tipoSistema, 'DESCONOCIDO');
   assert.equal(grupo.reportes.length, 2);
+});
+
+test('perteneceAlGrupo: el detalle de un punto muestra solo los reportes de su grupo', () => {
+  const red = { tipoSistema: 'RED' as const, conSenal: true };
+  const pozo = { tipoSistema: 'POZO' as const, conSenal: true };
+  const desconocido = { tipoSistema: 'DESCONOCIDO' as const, conSenal: true };
+  const sinSenal = { tipoSistema: 'RED' as const, conSenal: false };
+
+  // Punto de la red: la red y los de fuente desconocida, nunca el pozo de al lado.
+  assert.equal(perteneceAlGrupo(red, 'RED'), true);
+  assert.equal(perteneceAlGrupo(desconocido, 'RED'), true);
+  assert.equal(perteneceAlGrupo(pozo, 'RED'), false);
+  // Sin señal no forma grupo con nadie.
+  assert.equal(perteneceAlGrupo(sinSenal, 'RED'), false);
+  assert.equal(perteneceAlGrupo(sinSenal, null), false);
+  // Punto sin tipo (sin agrupar por sistema, o anterior a B2.2): basta la señal.
+  assert.equal(perteneceAlGrupo(pozo, null), true);
+  // Punto de solo desconocidos.
+  assert.equal(perteneceAlGrupo(desconocido, 'DESCONOCIDO'), true);
+  assert.equal(perteneceAlGrupo(red, 'DESCONOCIDO'), false);
 });
