@@ -72,7 +72,9 @@ export function crearApp(): Express {
     app.use('/api/v1/telegram', express.json(), telegramRoutes);
   }
 
-  app.use(cors({ origin: env.corsOrigin }));
+  // `Content-Disposition` expuesto: el panel baja la exportacion CSV por
+  // HttpClient (el token va en cabecera) y toma de ahi el nombre del archivo.
+  app.use(cors({ origin: env.corsOrigin, exposedHeaders: ['Content-Disposition'] }));
   app.use(express.json());
 
   // El panel/institucional embebe las fotos (<img>) desde otro origen (dev: ng

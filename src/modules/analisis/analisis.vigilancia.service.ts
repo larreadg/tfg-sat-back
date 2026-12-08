@@ -14,6 +14,7 @@ import {
   TiempoDTO,
 } from './analisis.types';
 import { RecurrenciaQuery, ResumenQuery } from './analisis.validation';
+import { AlcanceAlertas, sqlAlcanceAlertas, whereAlcanceAlertas } from './analisis.alcance';
 import { FilaPerfil, PREGUNTA_POR_SENAL, agruparPerfil, porcentaje, redondear, senalesDe } from './analisis.vigilancia';
 
 /**
@@ -28,17 +29,19 @@ const MS_POR_DIA = 24 * 60 * 60 * 1000;
 const CODIGO_MALESTAR = PREGUNTA_POR_SENAL.malestar;
 const PREGUNTAS_PERFIL = [CODIGO_PREGUNTA_FUENTE, ...Object.values(PREGUNTA_POR_SENAL)];
 
-/** Respuestas codificadas por reporte, limitadas a las preguntas pedidas. */
+/**
+ * Respuestas codificadas por reporte, de los reportes creados en el rango y
+ * limitadas a las preguntas pedidas. Filtra por la fecha del reporte (un JOIN)
+ * y no por una lista de ids: con un periodo largo, un `IN` de decenas de miles
+ * de ids se acerca al limite de parametros de Postgres.
+ */
 async function respuestasCodificadas(
-  reporteIds: readonly number[],
+  rango: { gte: Date; lte: Date },
   preguntas: readonly string[],
 ): Promise<Map<number, RespuestaCodificada[]>> {
   const porReporte = new Map<number, RespuestaCodificada[]>();
-  if (reporteIds.length === 0) {
-    return porReporte;
-  }
   const respuestas = await prisma.respuesta.findMany({
-    where: { reporteId: { in: [...reporteIds] }, pregunta: { codigo: { in: [...preguntas] } } },
+    where: { reporte: { fechaCreacion: rango }, pregunta: { codigo: { in: [...preguntas] } } },
     select: {
       reporteId: true,
       pregunta: { select: { codigo: true } },
@@ -72,10 +75,7 @@ export async function obtenerPerfilFuentes(filtros: ResumenQuery): Promise<Perfi
     select: { id: true, criticidad: true },
   });
   const [respuestas, etiquetas] = await Promise.all([
-    respuestasCodificadas(
-      reportes.map((r) => r.id),
-      PREGUNTAS_PERFIL,
-    ),
+    respuestasCodificadas({ gte: desde, lte: hasta }, PREGUNTAS_PERFIL),
     etiquetasFuente(),
   ]);
 
@@ -104,7 +104,7 @@ export async function obtenerPerfilFuentes(filtros: ResumenQuery): Promise<Perfi
 
 // --- B4.2 Recurrencia por zona -----------------------------------------------
 
-export async function obtenerRecurrencia(filtros: RecurrenciaQuery): Promise<RecurrenciaDTO> {
+export async function obtenerRecurrencia(filtros: RecurrenciaQuery, alcance: AlcanceAlertas): Promise<RecurrenciaDTO> {
   const ahora = new Date();
   const desde = new Date(ahora.getFullYear(), ahora.getMonth() - (filtros.meses - 1), 1);
   const desdeIso = desde.toISOString();
@@ -138,6 +138,7 @@ export async function obtenerRecurrencia(filtros: RecurrenciaQuery): Promise<Rec
       FROM "Alerta" a
       JOIN "Reporte" r ON r.id = a."reporteId"
       WHERE r.distrito IS NOT NULL AND a."fechaCreacion" >= ${desdeIso}::timestamp
+        ${sqlAlcanceAlertas(alcance)}
       GROUP BY r.departamento, r.distrito, r.barrio
     `,
     prisma.reporte.count({ where: { distrito: null, fechaCreacion: { gte: desde } } }),
@@ -179,10 +180,7 @@ export async function obtenerMalestar(filtros: ResumenQuery): Promise<MalestarDT
     WHERE "fechaCreacion" >= ${desde.toISOString()}::timestamp
       AND "fechaCreacion" <= ${hasta.toISOString()}::timestamp
   `;
-  const respuestas = await respuestasCodificadas(
-    reportes.map((r) => r.id),
-    [CODIGO_MALESTAR],
-  );
+  const respuestas = await respuestasCodificadas({ gte: desde, lte: hasta }, [CODIGO_MALESTAR]);
 
   const porDia = new Map<string, { reportes: number; conMalestar: number }>();
   const porDistrito = new Map<string, DistritoMalestarDTO>();
@@ -249,7 +247,7 @@ function tiempo(fila: { promedio: number | null; mediana: number | null; casos: 
   };
 }
 
-export async function obtenerDesempeno(filtros: ResumenQuery): Promise<DesempenoDTO> {
+export async function obtenerDesempeno(filtros: ResumenQuery, alcance: AlcanceAlertas): Promise<DesempenoDTO> {
   const { desde, hasta } = resolverPeriodo(filtros);
   const desdeIso = desde.toISOString();
   const hastaIso = hasta.toISOString();
@@ -275,6 +273,7 @@ export async function obtenerDesempeno(filtros: ResumenQuery): Promise<Desempeno
         SELECT EXTRACT(EPOCH FROM (a."fechaCreacion" - r."fechaCreacion")) / 60 AS m
         FROM "Alerta" a JOIN "Reporte" r ON r.id = a."reporteId"
         WHERE a."fechaCreacion" >= ${desdeIso}::timestamp AND a."fechaCreacion" <= ${hastaIso}::timestamp
+          ${sqlAlcanceAlertas(alcance)}
       ) t
     `,
     prisma.$queryRaw<
@@ -294,6 +293,7 @@ export async function obtenerDesempeno(filtros: ResumenQuery): Promise<Desempeno
         FROM "Alerta" a
         JOIN "CambioEstadoAlerta" c ON c."alertaId" = a.id
         WHERE a."fechaCreacion" >= ${desdeIso}::timestamp AND a."fechaCreacion" <= ${hastaIso}::timestamp
+          ${sqlAlcanceAlertas(alcance)}
         GROUP BY a.id, a."fechaCreacion"
       ), minutos AS (
         SELECT EXTRACT(EPOCH FROM (revision - nacimiento)) / 60 AS rev,
@@ -311,13 +311,14 @@ export async function obtenerDesempeno(filtros: ResumenQuery): Promise<Desempeno
     prisma.alerta.groupBy({
       by: ['resultadoVerificacion'],
       where: {
+        ...whereAlcanceAlertas(alcance),
         fechaCreacion: rango,
         estado: { in: [EstadoAlerta.CERRADA, EstadoAlerta.DESCARTADA] },
         resultadoVerificacion: { not: null },
       },
       _count: { _all: true },
     }),
-    prisma.alerta.count({ where: { fechaCreacion: rango } }),
+    prisma.alerta.count({ where: { ...whereAlcanceAlertas(alcance), fechaCreacion: rango } }),
     prisma.$queryRaw<{ reportantes: number; repetidos: number }[]>`
       SELECT COUNT(*)::int AS reportantes, COUNT(*) FILTER (WHERE n >= 2)::int AS repetidos
       FROM (

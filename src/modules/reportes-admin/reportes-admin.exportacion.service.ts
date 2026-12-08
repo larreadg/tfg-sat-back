@@ -5,6 +5,7 @@ import { BadRequestError } from '../../shared/utils/errors';
 import { registrarAuditoria } from '../auditoria/auditoria.registro';
 import { CODIGO_PREGUNTA_FUENTE, clasificarFuente } from '../../shared/fuente-agua';
 import { filaCsv, redondear } from '../analisis/analisis.vigilancia';
+import { resolverPeriodo } from '../analisis/analisis.service';
 import { claveSeudonimo, fechaAHora, idFilaExportacion, seudonimoReportante } from './reportes-admin.seudonimo';
 import { ExportarReportesQuery } from './reportes-admin.validation';
 
@@ -38,7 +39,11 @@ export interface ArchivoCsv {
  * CODIGOS de opcion (estables entre versiones; el texto se puede reescribir).
  */
 export async function exportarReportesCsv(filtros: ExportarReportesQuery): Promise<ArchivoCsv> {
-  const where = { fechaCreacion: { gte: filtros.desde, lte: filtros.hasta } };
+  // Mismo periodo por defecto que el panel de analisis (ultimos 30 dias): el
+  // boton exporta "lo que se esta mirando", y sin rango la pantalla dice
+  // "Ultimos 30 dias". Antes, sin rango, salia todo el historico.
+  const { desde, hasta } = resolverPeriodo(filtros);
+  const where = { fechaCreacion: { gte: desde, lte: hasta } };
 
   const total = await prisma.reporte.count({ where });
   if (total > MAX_FILAS_EXPORTACION) {
@@ -151,8 +156,7 @@ export async function exportarReportesCsv(filtros: ExportarReportesQuery): Promi
     );
   }
 
-  const dia = (fecha: Date | undefined) => (fecha ? fecha.toISOString().slice(0, 10).replace(/-/g, '') : 'todo');
-  const nombre = `aguard-reportes-${dia(filtros.desde)}-${dia(filtros.hasta)}.csv`;
+  const nombre = `aguard-reportes-${diaLocal(desde)}-${diaLocal(hasta)}.csv`;
 
   // Una LECTURA que se audita: saca datos del sistema en bloque. Quien se llevo
   // que periodo es justo lo que un auditor viene a preguntar.
@@ -160,8 +164,8 @@ export async function exportarReportesCsv(filtros: ExportarReportesQuery): Promi
     accion: 'REPORTE_EXPORTAR',
     descripcion: `Exporto ${reportes.length} reportes anonimizados (${nombre})`,
     metadatos: {
-      desde: filtros.desde?.toISOString() ?? null,
-      hasta: filtros.hasta?.toISOString() ?? null,
+      desde: desde.toISOString(),
+      hasta: hasta.toISOString(),
       filas: reportes.length,
       columnas: encabezado.length,
     },
@@ -169,4 +173,15 @@ export async function exportarReportesCsv(filtros: ExportarReportesQuery): Promi
 
   // BOM para que Excel abra el UTF-8 con tildes; CRLF como pide RFC 4180.
   return { nombre, contenido: `﻿${lineas.join('\r\n')}\r\n`, filas: reportes.length };
+}
+
+/**
+ * `YYYYMMDD` en la hora local del servidor (la de Paraguay en Docker), no en UTC:
+ * el front manda el fin del dia local (23:59 -03), que en UTC ya es el dia
+ * siguiente y daba un nombre de archivo corrido un dia.
+ */
+function diaLocal(fecha: Date): string {
+  const mes = `${fecha.getMonth() + 1}`.padStart(2, '0');
+  const dia = `${fecha.getDate()}`.padStart(2, '0');
+  return `${fecha.getFullYear()}${mes}${dia}`;
 }

@@ -14,7 +14,10 @@ import { SEMANAS_BASE, evaluarPico, lunesDeLaSemana } from './analisis.vigilanci
  *
  * Se registra (y se avisa) UNA vez por distrito y semana: la restriccion unica
  * de `PicoReportes` es la que deduplica, asi que dos reportes simultaneos no
- * pueden mandar dos avisos.
+ * pueden mandar dos avisos. Ademas se salta si el distrito ya tuvo un pico en
+ * los ultimos 7 dias: la ventana es movil y la semana es de calendario, asi que
+ * sin eso una suba que se detecta el domingo se volvia a avisar el lunes (misma
+ * ventana, semana nueva).
  *
  * Nunca tira: un fallo aca no puede afectar el envio del ciudadano.
  */
@@ -49,16 +52,17 @@ export async function evaluarPicoDeReporte(reporteId: number): Promise<void> {
       return;
     }
     const departamento = reporte.departamento ?? '';
-    const semana = lunesDeLaSemana(fechaLocal(new Date()));
+    const ahora = new Date();
+    const semana = lunesDeLaSemana(fechaLocal(ahora));
+    const inicioVentana = new Date(ahora.getTime() - 7 * MS_POR_DIA);
 
-    // Barato: si ya hubo pico esta semana, no hace falta contar nada.
-    const yaRegistrado = await prisma.picoReportes.findUnique({
+    // Barato: si ya hubo pico esta semana, o en los ultimos 7 dias (la misma
+    // suba vista desde la semana siguiente), no hace falta contar nada.
+    const yaRegistrado = await prisma.picoReportes.findFirst({
       where: {
-        departamento_distrito_semana: {
-          departamento,
-          distrito: reporte.distrito,
-          semana: new Date(`${semana}T00:00:00Z`),
-        },
+        departamento,
+        distrito: reporte.distrito,
+        OR: [{ semana: new Date(`${semana}T00:00:00Z`) }, { fechaCreacion: { gte: inicioVentana } }],
       },
       select: { id: true },
     });
@@ -66,8 +70,6 @@ export async function evaluarPicoDeReporte(reporteId: number): Promise<void> {
       return;
     }
 
-    const ahora = new Date();
-    const inicioVentana = new Date(ahora.getTime() - 7 * MS_POR_DIA);
     const inicioBase = new Date(inicioVentana.getTime() - SEMANAS_BASE * 7 * MS_POR_DIA);
     const zona = { departamento: reporte.departamento, distrito: reporte.distrito };
 

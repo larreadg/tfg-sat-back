@@ -11,6 +11,7 @@ import {
   SituacionDTO,
 } from './analisis.types';
 import { DIAS_POR_DEFECTO, ResumenQuery } from './analisis.validation';
+import { AlcanceAlertas, sqlAlcanceAlertas, whereAlcanceAlertas } from './analisis.alcance';
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 const ESTADOS_ALERTA_ACTIVA: EstadoAlerta[] = [EstadoAlerta.NUEVA, EstadoAlerta.EN_REVISION];
@@ -49,18 +50,18 @@ export function resolverPeriodo(filtros: ResumenQuery): { desde: Date; hasta: Da
   return { desde, hasta };
 }
 
-export async function obtenerResumen(filtros: ResumenQuery): Promise<AnalisisResumenDTO> {
+export async function obtenerResumen(filtros: ResumenQuery, alcance: AlcanceAlertas): Promise<AnalisisResumenDTO> {
   const { desde, hasta } = resolverPeriodo(filtros);
   const rango = { gte: desde, lte: hasta };
 
   const [situacion, tendencia, factores, ia, gestion, canales, topPuntosCriticos] = await Promise.all([
-    obtenerSituacion(rango),
+    obtenerSituacion(rango, alcance),
     obtenerTendencia(desde, hasta),
     obtenerFactores(rango),
     obtenerSaludIa(rango),
-    obtenerGestionAlertas(rango),
+    obtenerGestionAlertas(rango, alcance),
     obtenerCanales(rango),
-    obtenerTopPuntosCriticos(),
+    obtenerTopPuntosCriticos(alcance),
   ]);
 
   return { periodo: { desde, hasta }, situacion, tendencia, factores, ia, gestion, canales, topPuntosCriticos };
@@ -68,7 +69,7 @@ export async function obtenerResumen(filtros: ResumenQuery): Promise<AnalisisRes
 
 type RangoFechas = { gte: Date; lte: Date };
 
-async function obtenerSituacion(rango: RangoFechas): Promise<SituacionDTO> {
+async function obtenerSituacion(rango: RangoFechas, alcance: AlcanceAlertas): Promise<SituacionDTO> {
   const ahora = new Date();
 
   const [reportes24h, reportes7d, reportesPeriodo, sinAnalizar, alertasActivas, puntosCriticosActivos] =
@@ -84,7 +85,7 @@ async function obtenerSituacion(rango: RangoFechas): Promise<SituacionDTO> {
       }),
       prisma.alerta.groupBy({
         by: ['nivel'],
-        where: { estado: { in: ESTADOS_ALERTA_ACTIVA } },
+        where: { ...whereAlcanceAlertas(alcance), estado: { in: ESTADOS_ALERTA_ACTIVA } },
         _count: { _all: true },
       }),
       prisma.puntoCritico.count({ where: { estado: EstadoPuntoCritico.ACTIVO } }),
@@ -270,10 +271,14 @@ async function obtenerSaludIa(rango: RangoFechas): Promise<SaludIaDTO> {
   };
 }
 
-async function obtenerGestionAlertas(rango: RangoFechas): Promise<GestionAlertasDTO> {
+async function obtenerGestionAlertas(rango: RangoFechas, alcance: AlcanceAlertas): Promise<GestionAlertasDTO> {
   const [porEstado, sinAtender, tiempos] = await Promise.all([
-    prisma.alerta.groupBy({ by: ['estado'], where: { fechaCreacion: rango }, _count: { _all: true } }),
-    prisma.alerta.count({ where: { estado: EstadoAlerta.NUEVA } }),
+    prisma.alerta.groupBy({
+      by: ['estado'],
+      where: { ...whereAlcanceAlertas(alcance), fechaCreacion: rango },
+      _count: { _all: true },
+    }),
+    prisma.alerta.count({ where: { ...whereAlcanceAlertas(alcance), estado: EstadoAlerta.NUEVA } }),
     // Primer paso a revision y primer cierre de cada alerta: de ahi salen los
     // dos tiempos de gestion. Se mide contra `Alerta.fechaCreacion`, no contra
     // el cambio anterior, porque lo que importa es cuanto tardo en atenderse.
@@ -288,6 +293,7 @@ async function obtenerGestionAlertas(rango: RangoFechas): Promise<GestionAlertas
         JOIN "CambioEstadoAlerta" c ON c."alertaId" = a.id
         WHERE a."fechaCreacion" >= ${rango.gte.toISOString()}::timestamp
           AND a."fechaCreacion" <= ${rango.lte.toISOString()}::timestamp
+          ${sqlAlcanceAlertas(alcance)}
         GROUP BY a.id, a."fechaCreacion"
       )
       SELECT
@@ -316,7 +322,7 @@ async function obtenerCanales(rango: RangoFechas) {
     .sort((a, b) => b.cantidad - a.cantidad);
 }
 
-async function obtenerTopPuntosCriticos() {
+async function obtenerTopPuntosCriticos(alcance: AlcanceAlertas) {
   const puntos = await prisma.puntoCritico.findMany({
     where: { estado: EstadoPuntoCritico.ACTIVO },
     orderBy: [{ cantidadReportes: 'desc' }, { nivel: 'desc' }],
@@ -327,7 +333,8 @@ async function obtenerTopPuntosCriticos() {
       longitudCentro: true,
       cantidadReportes: true,
       nivel: true,
-      alertas: { select: { id: true }, orderBy: { id: 'desc' }, take: 1 },
+      // Solo una alerta que quien consulta puede abrir: si no, el enlace da 404.
+      alertas: { where: whereAlcanceAlertas(alcance), select: { id: true }, orderBy: { id: 'desc' }, take: 1 },
     },
   });
 

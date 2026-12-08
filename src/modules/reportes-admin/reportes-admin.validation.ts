@@ -40,7 +40,8 @@ export const listarReportesQuerySchema = z.object({
 
 /**
  * Exportacion anonimizada (B4.6). Solo el rango de fechas: los demas filtros del
- * listado (telefono, bbox) no tienen sentido para un volcado de analisis.
+ * listado (telefono, bbox) no tienen sentido para un volcado de analisis. Sin
+ * rango, los ultimos 30 dias (igual que el panel de analisis).
  */
 export const exportarReportesQuerySchema = z
   .object({
