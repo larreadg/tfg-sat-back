@@ -126,6 +126,20 @@ const factorConfigSchema = z.object({
 /** Los factores alimentados por el cuestionario. F1 y F4 no salen de preguntas. */
 const factorCuestionarioSchema = z.enum(['f2', 'f3', 'f5']);
 
+/**
+ * Justificacion y fuente de una regla (D5 del plan de comentarios de expertas).
+ * Texto libre y opcional; vacio = sin dato. Tienen que estar en el schema aunque
+ * el motor no los lea: `z.object` descarta las claves que no conoce, y sin esto
+ * se perderian al guardar la version.
+ */
+const textoDocumentacion = (maximo: number) =>
+  z
+    .string()
+    .trim()
+    .max(maximo)
+    .optional()
+    .transform((valor) => (valor ? valor : undefined));
+
 /** Una pregunta puntuando un factor, por codigo de pregunta y de opcion. */
 const reglaPuntajeSchema = z.object({
   preguntaCodigo: codigoSchema,
@@ -136,6 +150,8 @@ const reglaPuntajeSchema = z.object({
     .refine((tabla) => Object.keys(tabla).length > 0, {
       message: 'La regla no puede quedar sin opciones puntuadas.',
     }),
+  justificacion: textoDocumentacion(1000),
+  fuente: textoDocumentacion(500),
 });
 
 /**
@@ -150,6 +166,8 @@ const reglaEspecialSchema = z
     opcionCodigos: z.array(codigoSchema).min(1, 'Hay que elegir al menos una opcion.'),
     efecto: z.enum(['nivelMinimo', 'sumarCriticidad']),
     valor: z.number(),
+    justificacion: textoDocumentacion(1000),
+    fuente: textoDocumentacion(500),
   })
   .refine(
     (regla) =>

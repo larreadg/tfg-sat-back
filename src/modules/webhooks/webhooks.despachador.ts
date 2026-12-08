@@ -181,7 +181,7 @@ function cuerpoPorDefecto(regla: ReglaWebhook, ctx: ContextoEvento): string {
     `Regla que lo disparo: ${regla.nombre}`,
     '',
     '--',
-    'AGUARD — Sistema de alerta temprana de agua potencialmente contaminada.',
+    'AGUARD — Sistema de alerta temprana sobre el agua de consumo. El nivel indica la prioridad de atención del reporte, no la calidad del agua.',
     'Este correo se genero automaticamente. Para dejar de recibirlo, editá la regla en el panel.',
   ];
   return lineas.join('\n');

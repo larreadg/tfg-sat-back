@@ -15,6 +15,8 @@ export interface OpcionBot {
 export interface PreguntaBot {
   preguntaId: number;
   texto: string;
+  /** Aclaracion de la pregunta (`Pregunta.ayuda`), o null. */
+  ayuda: string | null;
   opciones: OpcionBot[];
 }
 
@@ -40,6 +42,7 @@ export async function cargarEncuestaBot(encuestaId?: number): Promise<EncuestaBo
     preguntas.push({
       preguntaId: pregunta.id,
       texto: pregunta.texto,
+      ayuda: pregunta.ayuda,
       opciones: pregunta.opciones.map((o) => ({ id: o.id, texto: o.texto })),
     });
   }

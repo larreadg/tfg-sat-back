@@ -92,6 +92,7 @@ function serializarDetalle(encuesta: EncuestaDetalle, codigosCriticidad: Set<str
       id: ep.pregunta.id,
       texto: ep.pregunta.texto,
       codigo: ep.pregunta.codigo,
+      ayuda: ep.pregunta.ayuda,
       tipo: ep.pregunta.tipo,
       activo: ep.pregunta.activo,
       orden: ep.orden,
@@ -220,6 +221,7 @@ async function crearPreguntaConOpciones(
     data: {
       texto: entrada.texto,
       codigo,
+      ayuda: entrada.ayuda ?? null,
       tipo: entrada.tipo,
       usuarioCreacionId: usuarioId,
       usuarioActualizacionId: usuarioId,
@@ -277,7 +279,7 @@ async function asegurarPreguntaFoto(
   const orden = ((await tx.encuestaPregunta.aggregate({ where: { encuestaId }, _max: { orden: true } }))._max.orden ?? -1) + 1;
   const preguntaId = await crearPreguntaConOpciones(
     tx,
-    { texto: TEXTO_PREGUNTA_FOTO, codigo: CODIGO_PREGUNTA_FOTO, tipo: TipoPregunta.FOTO, opciones: [] },
+    { texto: TEXTO_PREGUNTA_FOTO, codigo: CODIGO_PREGUNTA_FOTO, ayuda: null, tipo: TipoPregunta.FOTO, opciones: [] },
     usuarioId,
     await codigosDePreguntasDe(tx, encuestaId),
   );
@@ -396,6 +398,7 @@ export async function crearVersionDesde(origenId: number, input: CrearVersionBod
         texto: ep.pregunta.texto,
         // `?? undefined`: la columna es nullable, el input no.
         codigo: ep.pregunta.codigo ?? undefined,
+        ayuda: ep.pregunta.ayuda,
         tipo: ep.pregunta.tipo,
         opciones: ep.pregunta.opciones.map((o) => ({
           texto: o.texto,
@@ -601,6 +604,7 @@ export async function actualizarPregunta(preguntaId: number, input: ActualizarPr
   const previoPregunta = {
     texto: pregunta.texto,
     codigo: pregunta.codigo,
+    ayuda: pregunta.ayuda,
     tipo: pregunta.tipo,
     activo: pregunta.activo,
   };
@@ -637,6 +641,8 @@ export async function actualizarPregunta(preguntaId: number, input: ActualizarPr
         // El codigo solo cambia si lo mandan explicitamente: renombrar el texto NO
         // lo toca, que es justamente lo que vuelve seguro renombrar.
         codigo: input.codigo ?? undefined,
+        // `null` o vacio la borra; `undefined` la deja como estaba.
+        ayuda: input.ayuda === undefined ? undefined : input.ayuda || null,
         tipo: input.tipo ?? undefined,
         activo: input.activo ?? undefined,
         usuarioActualizacionId: usuarioId,
@@ -670,6 +676,7 @@ export async function actualizarPregunta(preguntaId: number, input: ActualizarPr
     id: pregActualizada.id,
     texto: pregActualizada.texto,
     codigo: pregActualizada.codigo,
+    ayuda: pregActualizada.ayuda,
     tipo: pregActualizada.tipo,
     activo: pregActualizada.activo,
     opciones: pregActualizada.opciones.map((o) => ({
@@ -686,7 +693,7 @@ export async function actualizarPregunta(preguntaId: number, input: ActualizarPr
     entidadId: preguntaId,
     descripcion: `Edito la pregunta "${dto.texto}"`,
     datosPrevios: previoPregunta,
-    datosNuevos: { texto: dto.texto, codigo: dto.codigo, tipo: dto.tipo, activo: dto.activo },
+    datosNuevos: { texto: dto.texto, codigo: dto.codigo, ayuda: dto.ayuda, tipo: dto.tipo, activo: dto.activo },
     metadatos: {
       // Cambiar el CODIGO es el cambio peligroso: el motor de criticidad se clava
       // al codigo, asi que renombrarlo puede dejar un factor sin aporte sin que

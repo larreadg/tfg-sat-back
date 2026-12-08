@@ -18,6 +18,17 @@ const codigoInputSchema = z
   .regex(/^[A-Z][A-Z0-9_]*$/, 'El codigo debe ser MAYUSCULAS_CON_GUION_BAJO y empezar con una letra.')
   .optional();
 
+/**
+ * Aclaracion de la pregunta. `null` o vacio = sin ayuda: el editor manda el
+ * campo vacio cuando se borra el texto, y se guarda como `null`.
+ */
+const ayudaInputSchema = z
+  .string()
+  .trim()
+  .max(300)
+  .nullish()
+  .transform((valor) => (valor ? valor : null));
+
 const opcionInputSchema = z.object({
   texto: z.string().trim().min(1).max(255),
   codigo: codigoInputSchema,
@@ -32,6 +43,7 @@ const preguntaInputSchema = z
   .object({
     texto: z.string().trim().min(1).max(500),
     codigo: codigoInputSchema,
+    ayuda: ayudaInputSchema,
     tipo: z.nativeEnum(TipoPregunta),
     orden: z.number().int().min(0).optional(),
     opciones: z.array(opcionInputSchema).default([]),
@@ -113,6 +125,8 @@ export const crearPreguntaSchema = preguntaInputSchema;
 export const actualizarPreguntaSchema = z.object({
   texto: z.string().trim().min(1).max(500).optional(),
   codigo: codigoInputSchema,
+  // Sin `transform` a null: aca `undefined` significa "no tocar".
+  ayuda: z.string().trim().max(300).nullish(),
   tipo: z.nativeEnum(TipoPregunta).optional(),
   activo: z.boolean().optional(),
   // Si viene, reemplaza el set de opciones (solo permitido si la pregunta no

@@ -15,11 +15,14 @@ export async function obtenerEncuestaActiva(): Promise<EncuestaConPreguntasDTO> 
     preguntas: encuesta.preguntas.map((encuestaPregunta) => ({
       id: encuestaPregunta.pregunta.id,
       texto: encuestaPregunta.pregunta.texto,
+      codigo: encuestaPregunta.pregunta.codigo,
+      ayuda: encuestaPregunta.pregunta.ayuda,
       tipo: encuestaPregunta.pregunta.tipo,
       orden: encuestaPregunta.orden,
       opciones: encuestaPregunta.pregunta.opciones.map((opcion) => ({
         id: opcion.id,
         texto: opcion.texto,
+        codigo: opcion.codigo,
         orden: opcion.orden,
       })),
     })),

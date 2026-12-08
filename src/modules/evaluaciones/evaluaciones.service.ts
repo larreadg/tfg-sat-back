@@ -5,7 +5,12 @@ import { prisma } from '../../config/prisma';
 import { registrarAuditoria } from '../auditoria/auditoria.registro';
 import { openai } from '../../config/openai';
 import { env } from '../../config/env';
-import { PROMPT_VERSION, SYSTEM_PROMPT_EVALUACION_IA, EVALUACION_IA_JSON_SCHEMA } from './evaluaciones.prompt';
+import {
+  PROMPT_VERSION,
+  EVALUACION_IA_JSON_SCHEMA,
+  construirSystemPromptEvaluacionIa,
+  PreguntaReferencia,
+} from './evaluaciones.prompt';
 import { procesarReportePostIa } from '../criticidad/criticidad.pipeline';
 import { EvaluacionIaResultado, ReporteParaEvaluar } from './evaluaciones.types';
 
@@ -17,6 +22,33 @@ function resolverRutaArchivo(url: string): string {
 function fotoADataUri(url: string): string {
   const buffer = fs.readFileSync(resolverRutaArchivo(url));
   return `data:image/webp;base64,${buffer.toString('base64')}`;
+}
+
+/**
+ * Cuestionario de referencia por version de encuesta. Una version con reportes no
+ * se edita (ver `encuestas-admin.service.ts` -> `exigirEditable`), y todo reporte
+ * que llega aca ya pertenece a una, asi que se puede cachear sin invalidar.
+ */
+const cuestionarioPorEncuesta = new Map<number, PreguntaReferencia[]>();
+
+async function cuestionarioDeReferencia(encuestaId: number): Promise<PreguntaReferencia[]> {
+  const enCache = cuestionarioPorEncuesta.get(encuestaId);
+  if (enCache) {
+    return enCache;
+  }
+
+  const relaciones = await prisma.encuestaPregunta.findMany({
+    where: { encuestaId, pregunta: { activo: true, tipo: { not: TipoPregunta.FOTO } } },
+    orderBy: { orden: 'asc' },
+    include: { pregunta: { include: { opciones: { where: { activo: true }, orderBy: { orden: 'asc' } } } } },
+  });
+  const cuestionario = relaciones.map(({ pregunta }) => ({
+    codigo: pregunta.codigo,
+    texto: pregunta.texto,
+    opciones: pregunta.opciones.map((opcion) => ({ codigo: opcion.codigo, texto: opcion.texto })),
+  }));
+  cuestionarioPorEncuesta.set(encuestaId, cuestionario);
+  return cuestionario;
 }
 
 async function cargarReporteParaEvaluar(evaluacionId: number): Promise<ReporteParaEvaluar> {
@@ -41,8 +73,12 @@ async function cargarReporteParaEvaluar(evaluacionId: number): Promise<ReportePa
   const respuestas = evaluacion.reporte.respuestas
     .filter((respuesta) => respuesta.pregunta.tipo !== TipoPregunta.FOTO)
     .map((respuesta) => ({
+      preguntaCodigo: respuesta.pregunta.codigo,
       preguntaTexto: respuesta.pregunta.texto,
-      opcionesTexto: respuesta.opciones.map((opcion) => opcion.preguntaOpcion.texto),
+      opciones: respuesta.opciones.map((opcion) => ({
+        codigo: opcion.preguntaOpcion.codigo,
+        texto: opcion.preguntaOpcion.texto,
+      })),
     }));
 
   const fotos = evaluacion.reporte.respuestas
@@ -61,6 +97,7 @@ async function cargarReporteParaEvaluar(evaluacionId: number): Promise<ReportePa
     latitud: evaluacion.reporte.latitud,
     longitud: evaluacion.reporte.longitud,
     fechaCreacion: evaluacion.reporte.fechaCreacion,
+    cuestionario: await cuestionarioDeReferencia(evaluacion.reporte.encuestaId),
     respuestas,
     fotos,
   };
@@ -75,7 +112,14 @@ function construirMensajeUsuario(reporte: ReporteParaEvaluar) {
   ].join('\n');
 
   const respuestasTexto = reporte.respuestas
-    .map((respuesta) => `- ${respuesta.preguntaTexto} => ${respuesta.opcionesTexto.join(', ')}`)
+    // Con el codigo entre corchetes: la guia del prompt interpreta por codigo, que
+    // no cambia aunque se corrija el texto de una pregunta en otra version.
+    .map((respuesta) => {
+      const opciones = respuesta.opciones
+        .map((opcion) => `${opcion.texto} [${opcion.codigo ?? 'SIN_CODIGO'}]`)
+        .join(', ');
+      return `- [${respuesta.preguntaCodigo ?? 'SIN_CODIGO'}] ${respuesta.preguntaTexto} => ${opciones}`;
+    })
     .join('\n');
 
   const textoPrincipal = `${encabezado}\n\nRespuestas del cuestionario:\n${respuestasTexto}`;
@@ -114,7 +158,7 @@ async function solicitarEvaluacion(reporte: ReporteParaEvaluar): Promise<Evaluac
   const respuesta = await openai.chat.completions.create({
     model: env.openaiModel,
     messages: [
-      { role: 'system', content: SYSTEM_PROMPT_EVALUACION_IA },
+      { role: 'system', content: construirSystemPromptEvaluacionIa(reporte.cuestionario) },
       { role: 'user', content: construirMensajeUsuario(reporte) },
     ],
     response_format: { type: 'json_schema', json_schema: EVALUACION_IA_JSON_SCHEMA },

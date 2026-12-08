@@ -50,6 +50,9 @@ Los seeds se corren dentro del contenedor (toman las variables del propio conten
 docker compose exec backend node --experimental-strip-types prisma/seed.ts --contrasena-admin="Clave123*"
 docker compose exec backend node --experimental-strip-types prisma/seed-encuesta-agua.ts
 docker compose exec backend node --experimental-strip-types prisma/seed-config-criticidad.ts
+# Cuestionario v2 + su configuracion de criticidad; las activa juntas (--sin-activar las deja en borrador).
+# Requiere la migracion 20261208120000_pregunta_ayuda, que el contenedor aplica al arrancar.
+docker compose exec backend node --experimental-strip-types prisma/seed-cuestionario-v2.ts
 ```
 
 Scripts de mantenimiento (ya compilados en la imagen):

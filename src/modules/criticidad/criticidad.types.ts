@@ -118,6 +118,15 @@ export interface ReglaPuntaje {
   peso?: number;
   /** `codigo` de la opcion -> puntaje 0-5. */
   opciones: Record<string, number>;
+  /**
+   * Por que esos puntajes, en palabras del analista. El motor no lo lee: viaja
+   * con la version para que la configuracion se pueda defender ("cada puntaje con
+   * su fuente", D5 del plan de comentarios de expertas). Opcional porque las
+   * versiones viejas no lo tienen.
+   */
+  justificacion?: string;
+  /** Referencia bibliografica o normativa que respalda la regla. */
+  fuente?: string;
 }
 
 /**
@@ -145,6 +154,9 @@ export interface ReglaEspecial {
   efecto: EfectoReglaEspecial;
   /** `nivelMinimo`: un nivel 0-3. `sumarCriticidad`: puntos 0-5. */
   valor: number;
+  /** Igual que en `ReglaPuntaje`: documentacion, el motor no la lee. */
+  justificacion?: string;
+  fuente?: string;
 }
 
 /**

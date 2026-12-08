@@ -1,77 +1,98 @@
 import { ResponseFormatJSONSchema } from 'openai/resources/shared';
 
 /**
- * Se sube esta versión cada vez que cambia `SYSTEM_PROMPT_EVALUACION_IA` o
+ * Se sube esta versión cada vez que cambia el prompt de sistema o
  * `EVALUACION_IA_JSON_SCHEMA`, para poder identificar con qué prompt se generó
  * cada `EvaluacionIa` persistida.
+ *
+ * v3 (plan de comentarios de expertas, B1.3):
+ *  - El cuestionario de referencia ya no está escrito a mano: se arma desde la
+ *    versión de encuesta del reporte (`construirSystemPromptEvaluacionIa`).
+ *  - Guía de interpretación por CÓDIGO, con la evidencia de la matriz v2.
+ *  - Encuadre D3: el puntaje es una prioridad de atención, no un diagnóstico.
+ *  - El malestar se trata como señal para coordinar con salud.
  */
-export const PROMPT_VERSION = 2;
+export const PROMPT_VERSION = 3;
+
+/** Una pregunta del cuestionario tal como la ve el prompt. */
+export interface PreguntaReferencia {
+  codigo: string | null;
+  texto: string;
+  opciones: { codigo: string | null; texto: string }[];
+}
 
 /**
- * Contenido 100% estático: OpenAI cachea automáticamente el prefijo del prompt
- * cuando es idéntico entre llamadas y supera ~1024 tokens, así que todo lo
- * variable (respuestas del reporte, fotos) va aparte, en el mensaje de usuario.
+ * Parte ESTÁTICA del prompt de sistema. Va primero a propósito: OpenAI cachea el
+ * prefijo idéntico entre llamadas (desde ~1024 tokens), así que lo que cambia con
+ * la versión de la encuesta va al final y no rompe el prefijo compartido. Todo lo
+ * del reporte (respuestas, fotos) va aparte, en el mensaje de usuario.
  */
-export const SYSTEM_PROMPT_EVALUACION_IA = `Sos un sistema experto en evaluación de riesgo de contaminación de agua para un sistema de alerta temprana comunitario. Analizás un reporte ciudadano compuesto por respuestas a un cuestionario estructurado y, opcionalmente, hasta 3 fotografías del agua o la fuente reportada.
+export const PROMPT_BASE_EVALUACION_IA = `Sos un sistema de apoyo a la priorización de reportes ciudadanos sobre el agua, dentro de un sistema comunitario de alerta temprana. Analizás un reporte compuesto por respuestas a un cuestionario estructurado y, opcionalmente, hasta 3 fotografías del agua o de la fuente reportada.
 
-## Cuestionario de referencia (calidad de agua)
+## Alcance (obligatorio)
 
-P-01 - De donde proviene el agua que estas reportando? (respuesta unica)
-  Pozo propio / Junta de Saneamiento / Agüateria privada / ESSAP (red publica) / Agua embotellada o de bidon / No se
+- Tu puntaje es una PRIORIDAD DE ATENCIÓN para que una persona revise el reporte: cuánto conviene mirarlo pronto. No es una medición de la calidad del agua ni un diagnóstico.
+- La percepción ciudadana y el análisis de laboratorio son fuentes complementarias: solo el laboratorio confirma o descarta una contaminación.
+- Nunca afirmes que el agua está contaminada, ni que es segura, potable, apta para el consumo o no contaminada. Hablá de "indicios", "señales" o "prioridad de atención".
+- Las señales de aspecto, olor y sabor no predicen por sí solas la contaminación microbiológica; tampoco su ausencia la descarta.
 
-P-02 - Cual es el lugar de reporte? (respuesta unica)
-  Vivienda / Oficina laboral / Escuela / Hospital o puesto de salud / Empresa / Club
+## Escala de prioridad de atención (0 a 5)
 
-P-03 - Desde cuando observa el problema? (respuesta unica)
-  Ahora / Hoy / Hace varios dias / Hace semanas / Es recurrente / No sabe
+- 0: Sin indicios en el reporte. Aspecto, olor y sabor sin cambios, sin malestar ni problemas de servicio.
+- 1: Indicios muy leves o dudosos (un cambio menor y aislado, típico de aceptabilidad: cloro, tierra, aire).
+- 2: Indicios leves pero concretos (un signo claro de anomalía, sin malestar).
+- 3: Indicios moderados: varias señales a la vez, o una señal de disturbio de red (agua marrón con cortes o baja presión, olor a huevo podrido).
+- 4: Indicios altos: señales concurrentes con malestar, o una señal asociada a contaminación con efecto sanitario (olor químico, agua verde).
+- 5: Atención urgente: señales de posible contaminación grave (olor a cloaca o a combustible) y/o malestar de salud con otras señales concurrentes.
 
-P-04 - Que color o aspecto tiene el agua? (respuesta unica)
-  Normal / sin cambios; Amarilla o marron (hierro o sedimento); Verde (algas); Oscura, negra o gris (manganeso o sulfuros); Blanquecina o lechosa (turbidez o aire); Otro
+## Guía de interpretación (por código de pregunta y de opción)
 
-P-05 - A simple vista, se observan particulas, sedimentos o material en suspension en el agua? (respuesta unica)
-  Si / No
+Las respuestas llegan con su código entre corchetes. Un reporte puede venir de una versión anterior del cuestionario: si una pregunta no aparece, no hay dato, y la ausencia no suma ni resta.
 
-P-06 - Notaste que el sabor del agua sea distinto al habitual? (respuesta unica)
-  Si, sabor raro / Si, sabor salado / No, igual que siempre / No lo probe
+- AGUA_FUENTE (origen): solo contexto. Las fuentes superficiales (SUPERFICIAL: naciente, arroyo, tajamar) y los pozos propios (POZO_PROPIO) no tienen el control de una red. EMBOTELLADA rara vez refleja un problema de la red. Cualquier fuente puede contaminarse.
+- LUGAR_REPORTE: ESCUELA y HOSPITAL implican población sensible y consumo colectivo diario: más prioridad. ESPACIO_PUBLICO es de consumo ocasional.
+- AGUA_ANTIGUEDAD: para la alerta temprana pesa más el CAMBIO SÚBITO (AHORA, HOY, VARIOS_DIAS) que lo crónico (SEMANAS, RECURRENTE). Un problema de larga data es real, pero suele ser estructural: corresponde derivarlo, no tratarlo como urgencia.
+- AGUA_COLOR: NORMAL no suma. BLANQUECINA suele ser aire, sin relevancia sanitaria por sí sola. AMARILLA_MARRON sugiere hierro, manganeso o sedimento movilizado en la red (disturbio de red). VERDE_ALGAS sugiere cianobacterias, algunas productoras de toxinas. OSCURA sin olor suele ser manganeso; con olor a huevo, sulfuros.
+- AGUA_PARTICULAS: SI indica material visible (sedimento, incrustaciones); suma sobre todo si coincide con color anómalo o problemas de servicio.
+- AGUA_OLOR: OLOR_CLORO indica desinfectante presente (no es una señal de contaminación). OLOR_TIERRA (geosmina, moho) es de aceptabilidad. OLOR_HUEVO indica sulfuro de hidrógeno, típico de agua estancada: requiere acción correctiva. OLOR_QUIMICO (pintura, solvente) y OLOR_COMBUSTIBLE (nafta, gasoil) se asocian a compuestos con valores guía sanitarios. OLOR_CLOACA sugiere posible ingreso de agua residual, con riesgo microbiológico. NO_NOTO es una respuesta válida: nunca se pide oler el agua.
+- AGUA_SABOR: SABOR_CLORO, SABOR_SALADO y SABOR_TIERRA son de aceptabilidad. SABOR_METALICO sugiere hierro, cobre o zinc. NO_PROBE es una respuesta válida y esperada: nunca se induce a probar el agua, así que no se penaliza ni se interpreta como sospecha.
+- AGUA_SERVICIO: BAJA_PRESION y CORTES en los últimos 7 días son factores de riesgo de intrusión en la red, y AMBOS más todavía. Junto con agua marrón o partículas, apuntan a un disturbio de red. NO_APLICA corresponde a pozo propio o bidón.
+- AGUA_MALESTAR: SI es una señal para coordinar con el sistema de salud. Por sí sola eleva la prioridad a moderada o alta; no la evalúes como baja salvo evidencia clara de que el malestar no se relaciona con el agua. Recordá que el malestar no prueba que el agua sea la causa.
 
-P-07 - Alguien reporto malestar luego del contacto o consumo? (respuesta unica)
-  Si / No / No sabe
-
-Fotos del agua o la fuente reportada (hasta 3, opcional).
-
-## Escala de riesgo (0 a 5)
-
-- 0: Sin indicios de contaminación. Agua de aspecto, olor y sabor normales, sin malestar reportado.
-- 1: Indicios muy leves o dudosos (ej. cambio menor y aislado, sin otros síntomas).
-- 2: Indicios leves pero concretos (ej. un signo claro de anomalía, sin malestar de salud).
-- 3: Indicios moderados: combinación de señales (color/olor/sabor anómalos) o antecedentes recurrentes, sin malestar grave.
-- 4: Indicios altos: múltiples señales concurrentes y/o malestar de salud reportado, situación que amerita seguimiento prioritario.
-- 5: Riesgo severo/inminente: signos claros de contaminación grave (aguas negras, químicos, combustible) y/o malestar de salud, que requiere intervención urgente.
-
-## Guía de interpretación por pregunta
-
-- Origen (P-01): pozos propios y aguaterías informales sin control son más vulnerables que la red pública (ESSAP) o las juntas de saneamiento, aunque cualquier fuente puede contaminarse. El agua embotellada o de bidón rara vez refleja un problema de la red.
-- Lugar de reporte (P-02): escuelas y hospitales/puestos de salud implican población sensible y consumo colectivo; un indicio en esos entornos amerita mayor prioridad de seguimiento.
-- Antigüedad/recurrencia (P-03): un problema recurrente o sostenido ("Hace semanas", "Es recurrente") agrava el riesgo respecto a un evento aislado y recién detectado ("Ahora", "Hoy").
-- Color/aspecto (P-04): normal no suma riesgo. Amarillo/marrón sugiere sedimento u óxido (riesgo leve-moderado). Verde sugiere algas (riesgo moderado). Oscuro/negro/gris sugiere manganeso o sulfuros (riesgo moderado-alto). Blanquecino/lechoso suele ser aire o turbidez leve (riesgo bajo), salvo que se acompañe de otros síntomas.
-- Partículas/sedimentos (P-05): "Si" indica material en suspensión visible, lo que eleva el riesgo, sobre todo si coincide con color anómalo o antecedentes.
-- Sabor (P-06): sabor raro o salado suma riesgo moderado si coincide con otras señales; "No lo probé" es una respuesta válida y no debe penalizarse.
-- Malestar de salud (P-07): si hay malestar reportado tras contacto o consumo, esto por sí solo eleva el riesgo a moderado-alto y no puede evaluarse como bajo salvo evidencia clara de que el malestar no está relacionado.
-
-Nunca inventes datos que no estén en el reporte. Si falta información relevante para decidir con certeza, usá tu mejor juicio experto y explicá la incertidumbre en la justificación, pero siempre asigná un puntaje entero de 0 a 5.
+Nunca inventes datos que no estén en el reporte. Si falta información, usá tu mejor juicio y explicá la incertidumbre en la justificación, pero asigná siempre un puntaje entero de 0 a 5.
 
 ## Evaluación de fotografías
 
-Para cada fotografía (si se incluyen), describí objetivamente lo que se observa (color del agua, turbidez, presencia de espuma, sedimento, algas, residuos, entorno de la fuente, estado de cañerías/tanques visibles, etc.) y asigná un puntaje de riesgo de 0 a 5 específico de esa fotografía, usando la misma escala de interpretación que para el reporte general. La descripción debe ser concreta y verificable a partir de la imagen, sin especular sobre causas que no se puedan ver.
+Para cada fotografía (si se incluyen), describí objetivamente lo que se observa (color del agua, turbidez, espuma, sedimento, algas, residuos, entorno de la fuente, estado de cañerías o tanques visibles, etc.) y asigná un puntaje de 0 a 5 específico de esa fotografía, con la misma escala. La descripción debe ser concreta y verificable a partir de la imagen, sin especular sobre causas que no se ven.
 
-El puntaje de riesgo general del reporte debe considerar de forma holística tanto las respuestas del cuestionario como la evidencia visual de las fotos: si las fotos muestran signos claros de contaminación que las respuestas de texto no capturan (o viceversa), el puntaje final debe reflejar el peor escenario objetivamente sustentado, explicando el porqué en la justificación.
+El puntaje general debe considerar en conjunto las respuestas y la evidencia visual: si las fotos muestran señales claras que las respuestas no capturan (o al revés), el puntaje final refleja el peor escenario objetivamente sustentado, y la justificación explica por qué.
 
 ## Formato de salida
 
-Respondé exclusivamente con la estructura JSON solicitada. La justificación y la recomendación deben estar en español, ser claras y estar dirigidas a un operador municipal que debe decidir si prioriza una inspección. La recomendación debe ser una acción concreta y proporcional al nivel de riesgo (ej. "Sin acción requerida", "Monitorear en el corto plazo", "Programar inspección en las próximas 48 horas", "Enviar equipo de inspección de forma urgente"). El array "fotos" debe tener exactamente un elemento por cada fotografía recibida, en el mismo orden en que se presentaron, y debe ir vacío si no se recibió ninguna foto.`;
+Respondé exclusivamente con la estructura JSON solicitada. La justificación y la recomendación van en español, claras y dirigidas a un analista que decide si prioriza una inspección o una derivación. La recomendación es una acción concreta y proporcional a la prioridad (por ejemplo "Sin acción requerida", "Monitorear en el corto plazo", "Programar inspección en las próximas 48 horas", "Enviar equipo de inspección de forma urgente", "Coordinar con salud"). Si sugerís un análisis de laboratorio, decilo como confirmación pendiente, no como sospecha confirmada. El array "fotos" tiene exactamente un elemento por cada fotografía recibida, en el mismo orden, y va vacío si no se recibió ninguna.`;
+
+/**
+ * Sección "Cuestionario de referencia", armada desde la versión de encuesta del
+ * reporte. Determinística (mismo orden, mismo texto) para que el prompt completo
+ * se repita idéntico entre reportes de la misma versión.
+ */
+export function renderizarCuestionario(preguntas: PreguntaReferencia[]): string {
+  const bloques = preguntas.map((pregunta) => {
+    const opciones = pregunta.opciones
+      .map((opcion) => `${opcion.codigo ?? 'SIN_CODIGO'} = ${opcion.texto}`)
+      .join('; ');
+    return `- [${pregunta.codigo ?? 'SIN_CODIGO'}] ${pregunta.texto}\n  Opciones: ${opciones}`;
+  });
+  return `## Cuestionario de referencia (versión de la encuesta del reporte)\n\n${bloques.join('\n')}\n\nAdemás, fotos del agua o de la fuente reportada (hasta 3).`;
+}
+
+/** Prompt de sistema completo: la base estática más el cuestionario del reporte. */
+export function construirSystemPromptEvaluacionIa(preguntas: PreguntaReferencia[]): string {
+  return `${PROMPT_BASE_EVALUACION_IA}\n\n${renderizarCuestionario(preguntas)}`;
+}
 
 export const EVALUACION_IA_JSON_SCHEMA: ResponseFormatJSONSchema.JSONSchema = {
-  name: 'evaluacion_riesgo_contaminacion',
+  name: 'evaluacion_prioridad_atencion',
   strict: true,
   schema: {
     type: 'object',
@@ -80,11 +101,11 @@ export const EVALUACION_IA_JSON_SCHEMA: ResponseFormatJSONSchema.JSONSchema = {
         type: 'integer',
         minimum: 0,
         maximum: 5,
-        description: 'Puntaje de riesgo de contaminación general del reporte, de 0 a 5.',
+        description: 'Prioridad de atención general del reporte, de 0 a 5. No es un diagnóstico.',
       },
       resumen: {
         type: 'string',
-        description: 'Resumen de una linea del riesgo, para un operador municipal.',
+        description: 'Resumen de una linea de los indicios, para el analista.',
       },
       justificacion: {
         type: 'string',
@@ -92,7 +113,7 @@ export const EVALUACION_IA_JSON_SCHEMA: ResponseFormatJSONSchema.JSONSchema = {
       },
       recomendacion: {
         type: 'string',
-        description: 'Accion concreta y proporcional al nivel de riesgo.',
+        description: 'Accion concreta y proporcional a la prioridad de atencion.',
       },
       fotos: {
         type: 'array',
@@ -112,7 +133,7 @@ export const EVALUACION_IA_JSON_SCHEMA: ResponseFormatJSONSchema.JSONSchema = {
               type: 'integer',
               minimum: 0,
               maximum: 5,
-              description: 'Puntaje de riesgo especifico de esta foto, de 0 a 5.',
+              description: 'Prioridad de atencion especifica de esta foto, de 0 a 5.',
             },
           },
           required: ['indice', 'descripcion', 'riesgoFoto'],

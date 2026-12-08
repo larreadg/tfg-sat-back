@@ -286,6 +286,11 @@ model Pregunta {
   /// que no hay `encuestaId` con el que expresarla aca).
   codigo String?
 
+  /// Aclaracion corta que acompaña a la pregunta ("No hace falta acercarse a
+  /// olerla", "Compará con cómo viene siempre"). Es parte del snapshot de la
+  /// version: se clona con la pregunta y se muestra en la web y en el bot.
+  ayuda String?
+
   tipo                   TipoPregunta       @default(ELECCION_UNICA)
   activo                 Boolean            @default(true)
   encuestas              EncuestaPregunta[]

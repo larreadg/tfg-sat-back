@@ -1,3 +1,4 @@
+import type { CategoriaJmp, TipoSistemaAgua } from '../../shared/fuente-agua';
 import { Canal } from '@prisma/client';
 
 /**
@@ -48,9 +49,23 @@ export interface ReporteListadoDTO {
 
 export interface ReporteRespuestaDTO {
   preguntaId: number;
+  /** Identidad estable de la pregunta (`AGUA_OLOR`...), o null en preguntas sin codigo. */
+  preguntaCodigo: string | null;
   pregunta: string;
   tipo: string;
   opciones: string[];
+  /** Codigos de las opciones elegidas, en el mismo orden que `opciones`. */
+  opcionCodigos: (string | null)[];
+}
+
+/** Fuente del agua clasificada (ver `shared/fuente-agua.ts`). */
+export interface ReporteFuenteDTO {
+  /** Codigo de la opcion elegida en AGUA_FUENTE. */
+  opcionCodigo: string | null;
+  categoriaJmp: CategoriaJmp;
+  categoriaEtiqueta: string;
+  tipoSistema: TipoSistemaAgua;
+  tipoSistemaEtiqueta: string;
 }
 
 export interface ReporteFotoDTO {
@@ -97,6 +112,16 @@ export interface ReporteDetalleDTO {
   criticidad: number | null;
   telefono?: string; // solo si el solicitante puede ver PII del ciudadano
   respuestas: ReporteRespuestaDTO[];
+  /** null si el reporte no respondio la pregunta de fuente. */
+  fuente: ReporteFuenteDTO | null;
+  /** Version del cuestionario con la que se respondio. */
+  encuestaVersion: number;
+  /**
+   * Preguntas de la encuesta ACTIVA que este reporte no tiene porque se respondio
+   * con una version anterior (por ejemplo olor y servicio en un reporte v1). Asi el
+   * panel muestra "sin dato" en vez de dar a entender que se respondio "no".
+   */
+  preguntasSinDato: string[];
   fotos: ReporteFotoDTO[];
   evaluacion: ReporteEvaluacionDTO | null;
   desglose: ReporteDesgloseDTO | null;

@@ -2,7 +2,18 @@ import { Prisma, TipoPregunta } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { NotFoundError } from '../../shared/utils/errors';
 import { ListarReportesQuery } from './reportes-admin.validation';
-import { ReporteDetalleDTO, ReporteListadoDTO, ReporteUbicacionDTO } from './reportes-admin.types';
+import {
+  ReporteDetalleDTO,
+  ReporteFuenteDTO,
+  ReporteListadoDTO,
+  ReporteUbicacionDTO,
+} from './reportes-admin.types';
+import {
+  CODIGO_PREGUNTA_FUENTE,
+  ETIQUETA_CATEGORIA_JMP,
+  ETIQUETA_TIPO_SISTEMA,
+  clasificarFuente,
+} from '../../shared/fuente-agua';
 
 type DecimalLike = Prisma.Decimal | null;
 
@@ -160,6 +171,7 @@ export async function obtenerReporteDetalle(
       },
       evaluacionIa: true,
       desgloseFactores: true,
+      encuesta: { select: { version: true } },
     },
   });
 
@@ -171,10 +183,31 @@ export async function obtenerReporteDetalle(
     .filter((respuesta) => respuesta.pregunta.tipo !== TipoPregunta.FOTO)
     .map((respuesta) => ({
       preguntaId: respuesta.preguntaId,
+      preguntaCodigo: respuesta.pregunta.codigo,
       pregunta: respuesta.pregunta.texto,
       tipo: respuesta.pregunta.tipo,
       opciones: respuesta.opciones.map((opcion) => opcion.preguntaOpcion.texto),
+      opcionCodigos: respuesta.opciones.map((opcion) => opcion.preguntaOpcion.codigo),
     }));
+
+  const respuestaFuente = respuestas.find((respuesta) => respuesta.preguntaCodigo === CODIGO_PREGUNTA_FUENTE);
+  const fuente: ReporteFuenteDTO | null = respuestaFuente
+    ? (() => {
+        const opcionCodigo = respuestaFuente.opcionCodigos[0] ?? null;
+        const { categoriaJmp, tipoSistema } = clasificarFuente(opcionCodigo);
+        return {
+          opcionCodigo,
+          categoriaJmp,
+          categoriaEtiqueta: ETIQUETA_CATEGORIA_JMP[categoriaJmp],
+          tipoSistema,
+          tipoSistemaEtiqueta: ETIQUETA_TIPO_SISTEMA[tipoSistema],
+        };
+      })()
+    : null;
+
+  const preguntasSinDato = await preguntasActivasAusentes(
+    new Set(respuestas.map((respuesta) => respuesta.preguntaCodigo).filter((c): c is string => c !== null)),
+  );
 
   const fotos = reporte.respuestas
     .flatMap((respuesta) => respuesta.archivos)
@@ -225,8 +258,36 @@ export async function obtenerReporteDetalle(
     criticidad: aNumero(reporte.criticidad),
     ...(incluirTelefono ? { telefono: reporte.usuarioCiudadano.telefono } : {}),
     respuestas,
+    fuente,
+    encuestaVersion: reporte.encuesta.version,
+    preguntasSinDato,
     fotos,
     evaluacion,
     desglose,
   };
+}
+
+/**
+ * Textos de las preguntas de la encuesta activa cuyo codigo no esta entre los
+ * respondidos. Las de fotos no cuentan (no son una respuesta de opcion).
+ */
+async function preguntasActivasAusentes(codigosRespondidos: Set<string>): Promise<string[]> {
+  const activa = await prisma.encuesta.findFirst({
+    where: { activo: true },
+    orderBy: { version: 'desc' },
+    select: {
+      preguntas: {
+        where: { pregunta: { activo: true, tipo: { not: TipoPregunta.FOTO } } },
+        orderBy: { orden: 'asc' },
+        select: { pregunta: { select: { codigo: true, texto: true } } },
+      },
+    },
+  });
+  if (!activa) {
+    return [];
+  }
+  return activa.preguntas
+    .map(({ pregunta }) => pregunta)
+    .filter((pregunta) => pregunta.codigo !== null && !codigosRespondidos.has(pregunta.codigo))
+    .map((pregunta) => pregunta.texto);
 }

@@ -3,12 +3,22 @@ import { TipoPregunta } from '@prisma/client';
 export interface PreguntaOpcionDTO {
   id: number;
   texto: string;
+  /** Identidad estable de la opcion (`NORMAL`, `OLOR_CLOACA`...). */
+  codigo: string | null;
   orden: number;
 }
 
 export interface PreguntaDTO {
   id: number;
   texto: string;
+  /**
+   * Identidad estable de la pregunta (`AGUA_COLOR`...). La web y el bot la usan
+   * para ubicar el mensaje de seguridad antes de las preguntas sensoriales, sin
+   * depender del orden ni del texto.
+   */
+  codigo: string | null;
+  /** Aclaracion corta para mostrar debajo de la pregunta, o `null`. */
+  ayuda: string | null;
   tipo: TipoPregunta;
   orden: number;
   opciones: PreguntaOpcionDTO[];

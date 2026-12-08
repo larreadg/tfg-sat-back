@@ -33,17 +33,37 @@ export function parseRespuesta(data: string): { paso: number; indiceOpcion: numb
 }
 
 // --- Textos fijos -----------------------------------------------------------
+
+/**
+ * Mensaje de seguridad del ERS §6.2, textual. En el bot va al inicio (en la
+ * bienvenida) y encabezando la primera pregunta, que es por donde entran todos los
+ * caminos: ciudadano nuevo, conocido que reporta otra cosa y "empezar de nuevo".
+ */
+export const MENSAJE_SEGURIDAD =
+  '⚠️ Este reporte es preventivo. No pruebe el agua, no la huela directamente, no la toque ni se ' +
+  'exponga para completar el formulario. Responda únicamente según lo que pueda observar de manera ' +
+  'segura. Si existe riesgo inmediato para personas o animales, comuníquese con la autoridad correspondiente.';
+
+/**
+ * Alcance del reporte (D3 del plan de comentarios de expertas, RNF-14): lo que
+ * manda el ciudadano es una señal preliminar, no una medición.
+ */
+export const TEXTO_ALCANCE =
+  'Tu reporte es una señal preliminar para que el equipo lo revise: no reemplaza un análisis de laboratorio.';
+
 export const BIENVENIDA =
   'Hola 👋 Soy el asistente de AGUARD.\n\n' +
+  `${MENSAJE_SEGURIDAD}\n\n` +
   'Te voy a hacer unas preguntas cortas sobre el agua que queres reportar. Al final ' +
-  'te pido tu ubicacion y, si queres, una foto.\n\n' +
+  'te pido tu ubicacion y fotos del agua.\n\n' +
   'Primero, compartime tu numero de telefono con el boton de abajo para poder ' +
   'registrar tu reporte y darte seguimiento.\n\n' +
   'En cualquier momento podes escribir /cancelar para abortar o /ayuda si tenes dudas.';
 
 export const AYUDA =
   'ℹ️ Como funciona AGUARD:\n\n' +
-  '• Respondes unas preguntas tocando los botones.\n' +
+  '• Respondes unas preguntas tocando los botones. Contestá solo lo que puedas ver: no hace ' +
+  'falta probar, oler ni tocar el agua ("No lo probé" y "No lo noté" son respuestas válidas).\n' +
   '• Podes volver a la pregunta anterior con el boton "Atras".\n' +
   '• Al final compartis tu ubicacion y, opcionalmente, una foto del agua.\n' +
   '• Revisas un resumen y confirmas el envio.\n\n' +
@@ -126,6 +146,7 @@ export function reporteCreado(codigo: string): string {
   return (
     '✅ ¡Gracias! Tu reporte fue registrado con exito.\n\n' +
     `Codigo de seguimiento: ${codigo}\n\n` +
+    `${TEXTO_ALCANCE}\n\n` +
     'Nuestro equipo lo va a analizar. Si necesitas reportar otra vez, escribi /start.'
   );
 }
@@ -161,7 +182,11 @@ export function mensajePregunta(
   paso: number,
   total: number,
 ): { texto: string; teclado: InlineKeyboardMarkup } {
-  const encabezado = `Pregunta ${paso + 1} de ${total}\n\n${pregunta.texto}`;
+  const ayuda = pregunta.ayuda ? `\n\nℹ️ ${pregunta.ayuda}` : '';
+  // La primera pregunta lleva el mensaje de seguridad: es la puerta comun de todos
+  // los caminos que llegan al cuestionario (ver MENSAJE_SEGURIDAD).
+  const seguridad = paso === 0 ? `${MENSAJE_SEGURIDAD}\n\n` : '';
+  const encabezado = `${seguridad}Pregunta ${paso + 1} de ${total}\n\n${pregunta.texto}${ayuda}`;
 
   const cortas = pregunta.opciones.every((o) => o.texto.length <= 14);
   const filas: InlineKeyboardMarkup['inline_keyboard'] = [];

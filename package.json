@@ -12,6 +12,7 @@
     "db:seed": "prisma db seed --",
     "seed:encuesta": "node --env-file=.env --experimental-strip-types prisma/seed-encuesta-agua.ts",
     "seed:config": "node --env-file=.env --experimental-strip-types prisma/seed-config-criticidad.ts",
+    "seed:v2": "node --env-file=.env --experimental-strip-types prisma/seed-cuestionario-v2.ts",
     "seed:roles": "node --env-file=.env --experimental-strip-types prisma/seed-roles-permisos.ts",
     "migrar:puntajes": "node --env-file=.env --experimental-strip-types prisma/migrar-puntajes-criticidad.ts",
     "geo:backfill": "ts-node --transpile-only src/scripts/backfill-geocoding.ts",

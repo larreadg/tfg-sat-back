@@ -111,6 +111,15 @@ const CONFIG_V1 = {
 };
 
 async function main() {
+  // Si ya hay versiones posteriores (la v2 del cuestionario o las que se crearon
+  // desde el panel), la v1 se asegura pero NO se reactiva: volver a correr este
+  // seed no tiene que pisar la configuracion en uso.
+  const posterior = await prisma.configuracionCriticidad.findFirst({
+    where: { version: { gt: CONFIG_V1.version } },
+    select: { id: true },
+  });
+  const activar = posterior === null;
+
   const config = await prisma.configuracionCriticidad.upsert({
     where: { version: CONFIG_V1.version },
     update: {
@@ -122,7 +131,7 @@ async function main() {
       minReportes: CONFIG_V1.minReportes,
       limitesAntiabuso: CONFIG_V1.limitesAntiabuso,
       bonusVulnerable: CONFIG_V1.bonusVulnerable,
-      activa: true,
+      ...(activar ? { activa: true } : {}),
     },
     create: {
       version: CONFIG_V1.version,
@@ -134,9 +143,14 @@ async function main() {
       minReportes: CONFIG_V1.minReportes,
       limitesAntiabuso: CONFIG_V1.limitesAntiabuso,
       bonusVulnerable: CONFIG_V1.bonusVulnerable,
-      activa: true,
+      activa: activar,
     },
   });
+
+  if (!activar) {
+    console.log(`ConfiguracionCriticidad v${config.version} asegurada (id ${config.id}); hay versiones posteriores, no se reactiva.`);
+    return;
+  }
 
   // Garantiza a lo sumo una version activa.
   await prisma.configuracionCriticidad.updateMany({
@@ -147,12 +161,18 @@ async function main() {
   console.log(`ConfiguracionCriticidad v${config.version} sembrada y activa (id ${config.id}).`);
 }
 
-main()
-  .catch((error) => {
-    console.error('Error sembrando la ConfiguracionCriticidad.');
-    console.error(error);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+module.exports = { CONFIG_V1 };
+
+// Guarda igual a la de `seed-encuesta-agua.ts`: importar el modulo (lo hace
+// `src/shared/encuesta-codigos.test.ts`) no tiene que escribir en la base.
+if (require.main === module) {
+  main()
+    .catch((error) => {
+      console.error('Error sembrando la ConfiguracionCriticidad.');
+      console.error(error);
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}

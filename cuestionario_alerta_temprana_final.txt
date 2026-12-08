@@ -1,8 +1,9 @@
 ¿De dónde proviene el agua que estás reportando?
-Pozo propio
+ESSAP (red pública)
 Junta de Saneamiento
 Aguatería privada
-ESSAP (red pública)
+Pozo propio
+Naciente, arroyo o tajamar
 Agua embotellada o de bidón
 No sé
 
@@ -13,6 +14,7 @@ Escuela
 Hospital/puesto de salud
 Empresa
 Club
+Espacio público con canilla (plaza, cancha, parque)
 
 ¿Desde cuándo observa el problema?
 Ahora
@@ -23,7 +25,7 @@ Es recurrente
 No sabe
 
 ¿Qué color o aspecto tiene el agua?
-Normal / sin cambios
+Sin cambios (como viene siempre)
 Amarilla o marrón (hierro o sedimento)
 Verde (algas)
 Oscura, negra o gris (manganeso o sulfuros)
@@ -31,16 +33,38 @@ Blanquecina o lechosa (turbidez o aire)
 Otro
 
 A simple vista, ¿se observan partículas, sedimentos o material en suspensión en el agua?
-Si
+Sí
 No
 
+¿Notaste que el agua tenga un olor distinto al habitual?
+Sí, a cloro o lavandina
+Sí, a huevo podrido
+Sí, a combustible (nafta, gasoil, kerosén)
+Sí, a pintura, solvente o químico
+Sí, a cloaca o desagüe
+Sí, a tierra, humedad o moho
+Sí, otro olor
+No, igual que siempre
+No lo noté
+
 ¿Notaste que el sabor del agua sea distinto al habitual?
-Sí, sabor raro
-Sí, sabor salado
+Sí, a cloro o lavandina
+Sí, metálico (a hierro u óxido)
+Sí, salado
+Sí, a tierra o humedad
+Sí, otro sabor raro
 No, igual que siempre
 No lo probé
+
+En los últimos 7 días, ¿hubo cortes de agua o baja presión en ese lugar?
+No
+Sí, baja presión
+Sí, cortes de agua
+Sí, las dos cosas
+No aplica (pozo propio o bidón)
+No sabe
 
 ¿Alguien reportó malestar luego del contacto o consumo?
 Sí
 No
-No sabe 
+No sabe

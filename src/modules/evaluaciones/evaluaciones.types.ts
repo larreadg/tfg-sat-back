@@ -18,9 +18,12 @@ export interface FotoParaEvaluar {
   orden: number;
 }
 
+import type { PreguntaReferencia } from './evaluaciones.prompt';
+
 export interface RespuestaParaEvaluar {
+  preguntaCodigo: string | null;
   preguntaTexto: string;
-  opcionesTexto: string[];
+  opciones: { codigo: string | null; texto: string }[];
 }
 
 export interface ReporteParaEvaluar {
@@ -36,6 +39,8 @@ export interface ReporteParaEvaluar {
   latitud: number;
   longitud: number;
   fechaCreacion: Date;
+  /** Preguntas y opciones de la version de encuesta que respondio el reporte. */
+  cuestionario: PreguntaReferencia[];
   respuestas: RespuestaParaEvaluar[];
   fotos: FotoParaEvaluar[];
 }
