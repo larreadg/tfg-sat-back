@@ -676,13 +676,32 @@ async function datosParaDerivar(reporteIds: readonly number[]): Promise<ReporteP
 }
 
 /**
+ * Id que no existe (los ids empiezan en 1): filtrar por el es "ninguna alerta".
+ * Es el alcance de un usuario ORGANISMO sin organismo asignado.
+ */
+const ALCANCE_VACIO = 0;
+
+/**
  * Alcance por organismo (B3.6): si el usuario pertenece a un organismo, solo puede
  * abrir alertas derivadas a ese organismo. Se lee de la DB y no del token, para
  * que reasignar a alguien de organismo rija desde la proxima request.
+ *
+ * Falla CERRADO: un usuario con el rol ORGANISMO y sin organismo (por ejemplo, uno
+ * cargado antes de exigirlo) no ve ninguna alerta, en lugar de verlas todas.
+ * `null` = sin restriccion (ADMIN y cualquier otro usuario sin organismo).
  */
 export async function organismoDelUsuario(usuarioId: number): Promise<number | null> {
-  const usuario = await prisma.usuario.findUnique({ where: { id: usuarioId }, select: { organismoId: true } });
-  return usuario?.organismoId ?? null;
+  const usuario = await prisma.usuario.findUnique({
+    where: { id: usuarioId },
+    select: { organismoId: true, roles: { select: { rol: { select: { nombre: true } } } } },
+  });
+  if (!usuario) {
+    return ALCANCE_VACIO;
+  }
+  if (usuario.organismoId !== null) {
+    return usuario.organismoId;
+  }
+  return usuario.roles.some(({ rol }) => rol.nombre === 'ORGANISMO') ? ALCANCE_VACIO : null;
 }
 
 /**
