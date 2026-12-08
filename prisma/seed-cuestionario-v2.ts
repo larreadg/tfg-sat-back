@@ -520,6 +520,7 @@ async function sembrarConfiguracionV2(tx, usuarioId, activar) {
       radioMetros: activa.radioMetros,
       ventanaDias: activa.ventanaDias,
       minReportes: activa.minReportes,
+      agruparPorSistema: activa.agruparPorSistema,
       limitesAntiabuso: activa.limitesAntiabuso,
       bonusVulnerable: activa.bonusVulnerable,
       activa: false,

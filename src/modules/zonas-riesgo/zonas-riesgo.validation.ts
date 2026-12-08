@@ -34,10 +34,21 @@ const poligonoSchema = z
 
 export const criticidadZonaSchema = z.enum(['SIN_RIESGO', 'BAJA', 'MEDIA', 'ALTA', 'CRITICA']);
 
+export const origenZonaSchema = z.enum(['ESTUDIO', 'LABORATORIO', 'DENUNCIA', 'MALLA_BASE', 'OTRO']);
+
+/** La referencia concreta del origen: sin ella, "Estudio" no responde de donde sale la zona. */
+const origenDetalleSchema = z
+  .string()
+  .trim()
+  .min(3, 'Indica la referencia del origen (autor y año, numero de informe, expediente...).')
+  .max(500);
+
 export const crearZonaRiesgoSchema = z.object({
   nombre: z.string().trim().min(1, 'Ponele un nombre a la zona.').max(120),
   descripcion: z.string().trim().max(500).optional().nullable(),
   criticidad: criticidadZonaSchema,
+  origen: origenZonaSchema,
+  origenDetalle: origenDetalleSchema,
   poligono: poligonoSchema,
   activo: z.boolean().optional(),
 });
@@ -48,6 +59,8 @@ export const actualizarZonaRiesgoSchema = z
     nombre: z.string().trim().min(1).max(120).optional(),
     descripcion: z.string().trim().max(500).optional().nullable(),
     criticidad: criticidadZonaSchema.optional(),
+    origen: origenZonaSchema.optional(),
+    origenDetalle: origenDetalleSchema.optional(),
     poligono: poligonoSchema.optional(),
     activo: z.boolean().optional(),
   })

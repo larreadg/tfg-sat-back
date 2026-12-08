@@ -34,6 +34,48 @@ enum EstadoAlerta {
   DESCARTADA
 }
 
+/// Resultado de la verificacion de una alerta, obligatorio al pasarla a CERRADA o
+/// DESCARTADA. Es el dato con el que se mide la "ocurrencia de alertas" (EPA,
+/// Customer Complaint Surveillance Primer) y con el que se calibran los pesos.
+/// Que valores admite cada estado lo define `alertas.estado.ts`.
+enum ResultadoVerificacion {
+  CONFIRMADO_INSPECCION
+  CONFIRMADO_LABORATORIO
+  NO_CONFIRMADO
+  REPORTE_NO_VALIDO
+  SIN_VERIFICAR
+}
+
+/// Sistema que abastece la fuente del reporte (`shared/fuente-agua.ts`). Se usa
+/// para agrupar puntos criticos: un pozo y la red no comparten causa.
+enum TipoSistemaAgua {
+  RED
+  POZO
+  SUPERFICIAL
+  ENVASADA
+  DESCONOCIDO
+}
+
+/// Si las fotos muestran lo que dicen las respuestas (salida de la IA, prompt v4).
+enum CoherenciaFotos {
+  COHERENTE
+  PARCIAL
+  INCOHERENTE
+  SIN_FOTOS
+}
+
+/// Tipo de problema mas probable segun la IA (prompt v4). Orienta la derivacion;
+/// no es un diagnostico.
+enum CategoriaProbable {
+  ACEPTABILIDAD_RED
+  POSIBLE_QUIMICO
+  POSIBLE_MICROBIOLOGICO
+  SERVICIO
+  SALUD
+  SIN_INDICIOS
+  INDETERMINADO
+}
+
 enum EstadoPuntoCritico {
   ACTIVO
   RESUELTO
@@ -382,6 +424,12 @@ model Reporte {
   descripcion        String?
   latitud            Float
   longitud           Float
+  /// Posicion que dio el GPS del dispositivo, cuando el ciudadano corrigio el pin
+  /// (hasta `MAX_CORRECCION_PIN_METROS`). `latitud`/`longitud` son la corregida, la
+  /// que usa todo el sistema. Null si no hubo correccion informada (bot, versiones
+  /// anteriores del front).
+  latitudGps         Float?
+  longitudGps        Float?
   /// Ubicacion legible resuelta por geocodificacion inversa (ver
   /// `shared/services/geocoding.service.ts`). Todo opcional: el proveedor puede
   /// fallar, o la coordenada caer donde OSM no tiene barrio/calle mapeados. La
@@ -462,6 +510,9 @@ model EvaluacionIa {
   resumen            String?
   justificacion      String?
   recomendacion      String?
+  /// null en las evaluaciones anteriores al prompt v4.
+  coherenciaFotos    CoherenciaFotos?
+  categoriaProbable  CategoriaProbable?
   modelo             String?
   promptVersion      Int                @default(1)
   intentos           Int                @default(0)
@@ -512,6 +563,9 @@ model ConfiguracionCriticidad {
   radioMetros            Int                @default(500)
   ventanaDias            Int                @default(7)
   minReportes            Int                @default(3)
+  /// F1 y los puntos criticos solo agrupan reportes del mismo tipo de sistema
+  /// (`shared/agrupamiento.ts`). Plan de comentarios de expertas, B2.2.
+  agruparPorSistema      Boolean            @default(true)
   limitesAntiabuso       Json // {otpPorHora, reportesPor24h}
   bonusVulnerable        Decimal            @default(0.5) @db.Decimal(4, 2)
   activa                 Boolean            @default(false)
@@ -546,20 +600,22 @@ model ConfiguracionNotificacion {
 /// Alerta generada cuando un reporte alcanza Nivel >= 2 o cuando un punto
 /// critico se consolida/escala (ERS §5.4). `reporteId` XOR `puntoCriticoId`.
 model Alerta {
-  id                 Int                  @id @default(autoincrement())
-  reporteId          Int?
-  reporte            Reporte?             @relation(fields: [reporteId], references: [id], onDelete: Cascade)
-  puntoCriticoId     Int?
-  puntoCritico       PuntoCritico?        @relation(fields: [puntoCriticoId], references: [id], onDelete: Cascade)
-  nivel              Int
-  estado             EstadoAlerta         @default(NUEVA)
-  motivo             String
-  cambios            CambioEstadoAlerta[]
-  comentarios        ComentarioAlerta[]
-  adjuntos           AdjuntoAlerta[]
-  tareas             TareaAlerta[]
-  fechaCreacion      DateTime             @default(now())
-  fechaActualizacion DateTime             @updatedAt
+  id                    Int                    @id @default(autoincrement())
+  reporteId             Int?
+  reporte               Reporte?               @relation(fields: [reporteId], references: [id], onDelete: Cascade)
+  puntoCriticoId        Int?
+  puntoCritico          PuntoCritico?          @relation(fields: [puntoCriticoId], references: [id], onDelete: Cascade)
+  nivel                 Int
+  estado                EstadoAlerta           @default(NUEVA)
+  motivo                String
+  /// Se completa al cerrar o descartar (null mientras la alerta esta abierta).
+  resultadoVerificacion ResultadoVerificacion?
+  cambios               CambioEstadoAlerta[]
+  comentarios           ComentarioAlerta[]
+  adjuntos              AdjuntoAlerta[]
+  tareas                TareaAlerta[]
+  fechaCreacion         DateTime               @default(now())
+  fechaActualizacion    DateTime               @updatedAt
 
   @@index([estado])
 }
@@ -639,15 +695,17 @@ model TareaAlerta {
 /// Registro inmutable de cada transicion de estado de una alerta (auditoria de
 /// la maquina de estados, ERS §5.4). `usuarioId` = usuario interno que la operó.
 model CambioEstadoAlerta {
-  id             Int          @id @default(autoincrement())
-  alertaId       Int
-  alerta         Alerta       @relation(fields: [alertaId], references: [id], onDelete: Cascade)
-  estadoAnterior EstadoAlerta
-  estadoNuevo    EstadoAlerta
-  usuarioId      Int
-  usuario        Usuario      @relation(fields: [usuarioId], references: [id])
-  observacion    String?
-  fechaCreacion  DateTime     @default(now())
+  id                    Int                    @id @default(autoincrement())
+  alertaId              Int
+  alerta                Alerta                 @relation(fields: [alertaId], references: [id], onDelete: Cascade)
+  estadoAnterior        EstadoAlerta
+  estadoNuevo           EstadoAlerta
+  usuarioId             Int
+  usuario               Usuario                @relation(fields: [usuarioId], references: [id])
+  observacion           String?
+  /// Solo en las transiciones a CERRADA o DESCARTADA.
+  resultadoVerificacion ResultadoVerificacion?
+  fechaCreacion         DateTime               @default(now())
 }
 
 /// Agrupacion geografica de reportes cercanos en una ventana temporal (ERS
@@ -659,6 +717,10 @@ model PuntoCritico {
   longitudCentro     Float
   radioMetros        Int
   cantidadReportes   Int
+  /// Ciudadanos distintos del grupo: es lo que se compara con `minReportes`.
+  cantidadCiudadanos Int                @default(0)
+  /// Tipo de sistema del grupo; null si se formo sin agrupar por sistema (o antes de B2.2).
+  tipoSistema        TipoSistemaAgua?
   nivel              Int
   estado             EstadoPuntoCritico @default(ACTIVO)
   ventanaInicio      DateTime
@@ -834,17 +896,29 @@ model GeocodificacionCache {
 /// `bbox*` son el rectangulo que envuelve al poligono, precalculado al guardar:
 /// permite descartar la gran mayoria de las zonas con cuatro comparaciones antes
 /// de correr el algoritmo de punto-en-poligono.
+/// De donde sale una zona de riesgo (B2.6): responde "¿por que esta zona es de riesgo?".
+enum OrigenZonaRiesgo {
+  ESTUDIO
+  LABORATORIO
+  DENUNCIA
+  MALLA_BASE
+  OTRO
+}
+
 model ZonaRiesgo {
-  id          Int            @id @default(autoincrement())
-  nombre      String
-  descripcion String?
-  criticidad  CriticidadZona
-  poligono    Json
-  bboxMinLat  Float
-  bboxMaxLat  Float
-  bboxMinLng  Float
-  bboxMaxLng  Float
-  activo      Boolean        @default(true)
+  id            Int              @id @default(autoincrement())
+  nombre        String
+  descripcion   String?
+  criticidad    CriticidadZona
+  origen        OrigenZonaRiesgo
+  /// Referencia concreta: autor y año del estudio, numero de informe, expediente...
+  origenDetalle String
+  poligono      Json
+  bboxMinLat    Float
+  bboxMaxLat    Float
+  bboxMinLng    Float
+  bboxMaxLng    Float
+  activo        Boolean          @default(true)
 
   usuarioCreacionId      Int?
   usuarioCreacion        Usuario? @relation("ZonaRiesgoUsuarioCreacion", fields: [usuarioCreacionId], references: [id])

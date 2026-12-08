@@ -12,6 +12,9 @@ export interface GuardarRespuestasInput {
   respuestas: RespuestaItemInput[];
   latitud: number;
   longitud: number;
+  /** Posicion del GPS si el ciudadano movio el pin (canal web). */
+  latitudGps?: number;
+  longitudGps?: number;
   descripcion?: string;
 }
 

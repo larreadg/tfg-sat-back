@@ -1,6 +1,7 @@
-import { EstadoAlerta, EventoWebhook } from '@prisma/client';
+import { EstadoAlerta, EventoWebhook, ResultadoVerificacion } from '@prisma/client';
 import { env } from '../../config/env';
 import { ContextoEvento, etiquetaNivel } from './webhooks.despachador';
+import { etiquetaResultado } from '../alertas/alertas.estado';
 
 /**
  * Armado de los payloads de cada evento, en un solo lugar.
@@ -89,7 +90,14 @@ export function contextoAlertaEscalada(alerta: DatosAlerta, nivelAnterior: numbe
 
 export function contextoAlertaEstadoCambiado(
   alerta: DatosAlerta,
-  cambio: { estadoAnterior: EstadoAlerta; estadoNuevo: EstadoAlerta; observacion: string | null; analista: string },
+  cambio: {
+    estadoAnterior: EstadoAlerta;
+    estadoNuevo: EstadoAlerta;
+    observacion: string | null;
+    analista: string;
+    /** Clave del enum (`NO_CONFIRMADO`); la plantilla recibe la etiqueta legible. */
+    resultadoVerificacion: ResultadoVerificacion | null;
+  },
 ): ContextoEvento {
   const b = base(EventoWebhook.ALERTA_ESTADO_CAMBIADO);
   return {
@@ -104,6 +112,9 @@ export function contextoAlertaEstadoCambiado(
       estadoNuevo: cambio.estadoNuevo,
       observacion: cambio.observacion || 'sin observacion',
       analista: cambio.analista,
+      resultadoVerificacion: cambio.resultadoVerificacion
+        ? etiquetaResultado(cambio.resultadoVerificacion)
+        : 'no aplica',
     },
     cargaUtil: { ...b.cargaUtil, alerta, cambio },
   };

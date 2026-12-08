@@ -33,6 +33,7 @@ export interface ConfiguracionDTO {
   radioMetros: number;
   ventanaDias: number;
   minReportes: number;
+  agruparPorSistema: boolean;
   limitesAntiabuso: Prisma.JsonValue;
   bonusVulnerable: number;
   activa: boolean;

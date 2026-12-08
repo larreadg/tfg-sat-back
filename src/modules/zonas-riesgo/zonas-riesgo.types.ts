@@ -1,4 +1,4 @@
-import type { CriticidadZona } from '@prisma/client';
+import type { CriticidadZona, OrigenZonaRiesgo } from '@prisma/client';
 import type { Vertice } from '../../shared/utils/poligono';
 
 /** Lo que el panel ve de una zona. El `poligono` ya viene parseado. */
@@ -7,6 +7,9 @@ export interface ZonaRiesgoDTO {
   nombre: string;
   descripcion: string | null;
   criticidad: CriticidadZona;
+  /** De donde sale la zona (B2.6). */
+  origen: OrigenZonaRiesgo;
+  origenDetalle: string;
   poligono: Vertice[];
   activo: boolean;
   /** Puntaje que esta zona le aporta a F5 si el reporte cae adentro. */

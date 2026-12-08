@@ -1,3 +1,4 @@
+import { distanciaHaversineMetros } from '../../shared/utils/geo';
 import { Prisma, TipoPregunta } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { NotFoundError } from '../../shared/utils/errors';
@@ -153,6 +154,9 @@ export async function listarReportes(
   };
 }
 
+/** Ventana del "reportante repetido" (B2.3). 365 dias, sin pelear con los bisiestos. */
+const DOCE_MESES_MS = 365 * 24 * 60 * 60 * 1000;
+
 export async function obtenerReporteDetalle(
   id: number,
   incluirTelefono: boolean,
@@ -205,6 +209,17 @@ export async function obtenerReporteDetalle(
       })()
     : null;
 
+  const reportesPrevios12Meses = await prisma.reporte.count({
+    where: {
+      usuarioCiudadanoId: reporte.usuarioCiudadanoId,
+      id: { not: reporte.id },
+      fechaCreacion: {
+        gte: new Date(reporte.fechaCreacion.getTime() - DOCE_MESES_MS),
+        lt: reporte.fechaCreacion,
+      },
+    },
+  });
+
   const preguntasSinDato = await preguntasActivasAusentes(
     new Set(respuestas.map((respuesta) => respuesta.preguntaCodigo).filter((c): c is string => c !== null)),
   );
@@ -226,6 +241,8 @@ export async function obtenerReporteDetalle(
         resumen: reporte.evaluacionIa.resumen,
         justificacion: reporte.evaluacionIa.justificacion,
         recomendacion: reporte.evaluacionIa.recomendacion,
+        coherenciaFotos: reporte.evaluacionIa.coherenciaFotos,
+        categoriaProbable: reporte.evaluacionIa.categoriaProbable,
         modelo: reporte.evaluacionIa.modelo,
         promptVersion: reporte.evaluacionIa.promptVersion,
         intentos: reporte.evaluacionIa.intentos,
@@ -259,6 +276,17 @@ export async function obtenerReporteDetalle(
     ...(incluirTelefono ? { telefono: reporte.usuarioCiudadano.telefono } : {}),
     respuestas,
     fuente,
+    ubicacionGps:
+      reporte.latitudGps != null && reporte.longitudGps != null
+        ? {
+            latitud: reporte.latitudGps,
+            longitud: reporte.longitudGps,
+            distanciaMetros: Math.round(
+              distanciaHaversineMetros(reporte.latitudGps, reporte.longitudGps, reporte.latitud, reporte.longitud),
+            ),
+          }
+        : null,
+    reportante: { reportesPrevios12Meses, esRepetido: reportesPrevios12Meses > 0 },
     encuestaVersion: reporte.encuesta.version,
     preguntasSinDato,
     fotos,

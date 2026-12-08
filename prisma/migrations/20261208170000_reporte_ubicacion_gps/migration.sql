@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Reporte" ADD COLUMN "latitudGps" DOUBLE PRECISION,
+ADD COLUMN "longitudGps" DOUBLE PRECISION;

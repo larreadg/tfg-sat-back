@@ -216,6 +216,12 @@ export const actualizarConfiguracionSchema = z.object({
   radioMetros: z.number().int().positive(),
   ventanaDias: z.number().int().positive(),
   minReportes: z.number().int().positive(),
+  /**
+   * F1 y los puntos criticos agrupan solo reportes del mismo tipo de sistema
+   * (`shared/agrupamiento.ts`). Opcional con default `true` para que un cliente
+   * que todavia no lo manda no lo apague sin querer.
+   */
+  agruparPorSistema: z.boolean().optional().default(true),
   limitesAntiabuso: limitesSchema,
   /**
    * LEGADO. Era el monto del bonus por lugar vulnerable, cuando esa regla estaba

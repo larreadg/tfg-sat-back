@@ -102,6 +102,8 @@ export async function guardarRespuestas(
         descripcion: input.descripcion ?? null,
         latitud: input.latitud,
         longitud: input.longitud,
+        latitudGps: input.latitudGps ?? null,
+        longitudGps: input.longitudGps ?? null,
       },
     });
 
@@ -183,6 +185,7 @@ export async function guardarRespuestas(
       encuestaId: encuesta.id,
       latitud: input.latitud,
       longitud: input.longitud,
+      pinCorregido: input.latitudGps !== undefined,
       respuestas: respuestaIds.length,
       fotos: urlsFotos.length,
     },

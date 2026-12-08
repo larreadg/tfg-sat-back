@@ -556,6 +556,7 @@ function contextoDePrueba(evento: EventoWebhook): ContextoEvento {
           estadoNuevo: 'DERIVADA',
           observacion: 'PRUEBA: derivada al organismo competente.',
           analista: 'Usuario de prueba',
+          resultadoVerificacion: 'no aplica',
         },
         cargaUtil: {
           ...base.cargaUtil,
@@ -565,6 +566,7 @@ function contextoDePrueba(evento: EventoWebhook): ContextoEvento {
             estadoNuevo: 'DERIVADA',
             observacion: 'PRUEBA: derivada al organismo competente.',
             analista: 'Usuario de prueba',
+            resultadoVerificacion: null,
           },
         },
       };

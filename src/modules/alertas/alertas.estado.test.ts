@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { esEstadoTerminal, esTransicionValida } from './alertas.estado.ts';
+import {
+  RESULTADOS_POR_ESTADO,
+  TRANSICIONES_ALERTA,
+  esEstadoTerminal,
+  esResultadoValido,
+  esTransicionValida,
+  requiereResultado,
+} from './alertas.estado.ts';
 
 test('NUEVA solo puede pasar a EN_REVISION', () => {
   assert.equal(esTransicionValida('NUEVA', 'EN_REVISION'), true);
@@ -33,4 +40,20 @@ test('los estados no terminales no son terminales', () => {
   assert.equal(esEstadoTerminal('NUEVA'), false);
   assert.equal(esEstadoTerminal('EN_REVISION'), false);
   assert.equal(esEstadoTerminal('DERIVADA'), false);
+});
+
+test('el resultado de la verificacion se exige solo en los estados terminales', () => {
+  for (const estado of Object.keys(TRANSICIONES_ALERTA) as (keyof typeof TRANSICIONES_ALERTA)[]) {
+    assert.equal(requiereResultado(estado), esEstadoTerminal(estado), estado);
+  }
+});
+
+test('un descarte no puede ser confirmado y un cierre no puede ser "reporte no valido"', () => {
+  assert.equal(esResultadoValido('DESCARTADA', 'CONFIRMADO_INSPECCION'), false);
+  assert.equal(esResultadoValido('DESCARTADA', 'CONFIRMADO_LABORATORIO'), false);
+  assert.equal(esResultadoValido('DESCARTADA', 'REPORTE_NO_VALIDO'), true);
+  assert.equal(esResultadoValido('CERRADA', 'REPORTE_NO_VALIDO'), false);
+  assert.equal(esResultadoValido('CERRADA', 'CONFIRMADO_LABORATORIO'), true);
+  assert.equal(esResultadoValido('EN_REVISION', 'SIN_VERIFICAR'), false);
+  assert.deepEqual(RESULTADOS_POR_ESTADO.DERIVADA, undefined);
 });

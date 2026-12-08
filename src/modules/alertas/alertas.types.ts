@@ -1,4 +1,4 @@
-import { Canal, EstadoAlerta, EstadoPuntoCritico } from '@prisma/client';
+import { Canal, EstadoAlerta, EstadoPuntoCritico, ResultadoVerificacion, TipoSistemaAgua } from '@prisma/client';
 import { SeguimientoResumenDTO } from './alertas.seguimiento.types';
 
 /** Datos minimos de ubicacion/severidad para crear o deduplicar una alerta. */
@@ -23,6 +23,8 @@ export interface AlertaListItemDTO {
   id: number;
   nivel: number;
   estado: EstadoAlerta;
+  /** Solo en CERRADA o DESCARTADA; null en las abiertas y en las cerradas antes de exigirlo. */
+  resultadoVerificacion: ResultadoVerificacion | null;
   motivo: string;
   fechaCreacion: Date;
   fechaActualizacion: Date;
@@ -78,6 +80,10 @@ export interface AlertaPuntoCriticoDetalleDTO {
   longitudCentro: number;
   radioMetros: number;
   cantidadReportes: number;
+  /** Ciudadanos distintos; 0 en un punto anterior a B2.1 que no se volvio a tocar. */
+  cantidadCiudadanos: number;
+  /** null: formado sin agrupar por sistema, o antes de B2.2. */
+  tipoSistema: TipoSistemaAgua | null;
   nivel: number;
   estado: EstadoPuntoCritico;
   ventanaInicio: Date;
@@ -94,6 +100,7 @@ export interface AlertaDetalleDTO {
   id: number;
   nivel: number;
   estado: EstadoAlerta;
+  resultadoVerificacion: ResultadoVerificacion | null;
   motivo: string;
   fechaCreacion: Date;
   fechaActualizacion: Date;

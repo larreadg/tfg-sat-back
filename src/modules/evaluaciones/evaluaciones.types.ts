@@ -1,3 +1,4 @@
+import type { CategoriaProbable, CoherenciaFotos } from '@prisma/client';
 export interface EvaluacionIaFotoResultado {
   indice: number;
   descripcion: string;
@@ -9,6 +10,8 @@ export interface EvaluacionIaResultado {
   resumen: string;
   justificacion: string;
   recomendacion: string;
+  coherenciaFotos: CoherenciaFotos;
+  categoriaProbable: CategoriaProbable;
   fotos: EvaluacionIaFotoResultado[];
 }
 

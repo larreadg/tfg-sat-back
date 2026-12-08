@@ -1,9 +1,15 @@
-import { EstadoAlerta, EstadoEvaluacionIa, Prisma } from '@prisma/client';
+import { EstadoAlerta, EstadoEvaluacionIa, Prisma, ResultadoVerificacion } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { distanciaHaversineMetros } from '../../shared/utils/geo';
 import { ParametrosGeo, obtenerParametrosGeo } from '../../shared/services/config-geo.service';
 import { BadRequestError, ConflictError, NotFoundError } from '../../shared/utils/errors';
-import { esTransicionValida, etiquetaEstado } from './alertas.estado';
+import {
+  esResultadoValido,
+  esTransicionValida,
+  etiquetaEstado,
+  etiquetaResultado,
+  requiereResultado,
+} from './alertas.estado';
 import {
   AlertaDetalleDTO,
   AlertaListItemDTO,
@@ -203,6 +209,7 @@ export async function cambiarEstadoAlerta(
   estadoNuevo: EstadoAlerta,
   usuarioId: number,
   observacion?: string,
+  resultadoVerificacion?: ResultadoVerificacion,
 ) {
   const alerta = await prisma.alerta.findUnique({ where: { id: alertaId } });
   if (!alerta) {
@@ -216,11 +223,27 @@ export async function cambiarEstadoAlerta(
       `Una alerta en "${etiquetaEstado(alerta.estado)}" no puede pasar a "${etiquetaEstado(estadoNuevo)}".`,
     );
   }
+  // Despues de la maquina de estados: una transicion invalida es un 409 aunque
+  // ademas falte el resultado.
+  if (requiereResultado(estadoNuevo)) {
+    if (!resultadoVerificacion) {
+      throw new BadRequestError(
+        `Para pasar la alerta a "${etiquetaEstado(estadoNuevo)}" indica el resultado de la verificacion.`,
+      );
+    }
+    if (!esResultadoValido(estadoNuevo, resultadoVerificacion)) {
+      throw new BadRequestError(
+        `"${etiquetaResultado(resultadoVerificacion)}" no es un resultado valido para una alerta "${etiquetaEstado(estadoNuevo)}".`,
+      );
+    }
+  } else if (resultadoVerificacion) {
+    throw new BadRequestError('El resultado de la verificacion solo se indica al cerrar o descartar la alerta.');
+  }
 
   const actualizada = await prisma.$transaction(async (tx) => {
     const resultado = await tx.alerta.update({
       where: { id: alertaId },
-      data: { estado: estadoNuevo },
+      data: { estado: estadoNuevo, resultadoVerificacion: resultadoVerificacion ?? null },
     });
     await tx.cambioEstadoAlerta.create({
       data: {
@@ -229,6 +252,7 @@ export async function cambiarEstadoAlerta(
         estadoNuevo,
         usuarioId,
         observacion: observacion ?? null,
+        resultadoVerificacion: resultadoVerificacion ?? null,
       },
     });
     return resultado;
@@ -247,7 +271,7 @@ export async function cambiarEstadoAlerta(
     entidadId: alertaId,
     descripcion: `Paso la alerta #${alertaId} de "${etiquetaEstado(alerta.estado)}" a "${etiquetaEstado(estadoNuevo)}"`,
     datosPrevios: { estado: alerta.estado },
-    datosNuevos: { estado: estadoNuevo },
+    datosNuevos: { estado: estadoNuevo, resultadoVerificacion: resultadoVerificacion ?? null },
     // La observacion es texto libre que escribio el analista: es parte de la
     // decision y por eso se guarda, saneada como todo lo demas.
     metadatos: { observacion: observacion ?? null, nivel: alerta.nivel },
@@ -263,7 +287,15 @@ export async function cambiarEstadoAlerta(
  * y porque, al ir con `void`, cualquier error suyo tiene que morir aca adentro.
  */
 async function notificarCambioEstado(
-  alerta: { id: number; nivel: number; motivo: string; estado: EstadoAlerta; reporteId: number | null; puntoCriticoId: number | null },
+  alerta: {
+    id: number;
+    nivel: number;
+    motivo: string;
+    estado: EstadoAlerta;
+    resultadoVerificacion: ResultadoVerificacion | null;
+    reporteId: number | null;
+    puntoCriticoId: number | null;
+  },
   estadoAnterior: EstadoAlerta,
   usuarioId: number,
   observacion: string | null,
@@ -314,7 +346,13 @@ async function notificarCambioEstado(
           ubicacion:
             [reporte?.barrio, reporte?.distrito, reporte?.departamento].filter(Boolean).join(', ') || null,
         },
-        { estadoAnterior, estadoNuevo: alerta.estado, observacion, analista },
+        {
+          estadoAnterior,
+          estadoNuevo: alerta.estado,
+          observacion,
+          analista,
+          resultadoVerificacion: alerta.resultadoVerificacion,
+        },
       ),
     );
   } catch (err) {
@@ -357,6 +395,7 @@ export async function listarAlertas(filtros: ListarAlertasQuery): Promise<Alerta
     id: a.id,
     nivel: a.nivel,
     estado: a.estado,
+    resultadoVerificacion: a.resultadoVerificacion,
     motivo: a.motivo,
     fechaCreacion: a.fechaCreacion,
     fechaActualizacion: a.fechaActualizacion,
@@ -435,6 +474,7 @@ export async function obtenerAlertaDetalle(alertaId: number): Promise<AlertaDeta
     id: alerta.id,
     nivel: alerta.nivel,
     estado: alerta.estado,
+    resultadoVerificacion: alerta.resultadoVerificacion,
     motivo: alerta.motivo,
     fechaCreacion: alerta.fechaCreacion,
     fechaActualizacion: alerta.fechaActualizacion,
@@ -459,6 +499,8 @@ export async function obtenerAlertaDetalle(alertaId: number): Promise<AlertaDeta
           longitudCentro: alerta.puntoCritico.longitudCentro,
           radioMetros: alerta.puntoCritico.radioMetros,
           cantidadReportes: alerta.puntoCritico.cantidadReportes,
+          cantidadCiudadanos: alerta.puntoCritico.cantidadCiudadanos,
+          tipoSistema: alerta.puntoCritico.tipoSistema,
           nivel: alerta.puntoCritico.nivel,
           estado: alerta.puntoCritico.estado,
           ventanaInicio: alerta.puntoCritico.ventanaInicio,

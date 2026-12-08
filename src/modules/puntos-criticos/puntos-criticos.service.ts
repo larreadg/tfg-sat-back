@@ -1,4 +1,4 @@
-import { EstadoPuntoCritico, Prisma, PuntoCritico } from '@prisma/client';
+import { EstadoPuntoCritico, Prisma, PuntoCritico, TipoSistemaAgua } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { registrarAuditoria } from '../auditoria/auditoria.registro';
 import { ParametrosGeo } from '../../shared/services/config-geo.service';
@@ -6,6 +6,9 @@ import { NIVEL_MINIMO_ALERTA, sincronizarAlerta } from '../alertas/alertas.servi
 import { emitir } from '../webhooks/webhooks.despachador';
 import { contextoPuntoCritico } from '../webhooks/webhooks.payloads';
 import { ListarPuntosCriticosQuery } from './puntos-criticos.validation';
+import { ciudadanosDistintos, seleccionarGrupo } from '../../shared/agrupamiento';
+import { clasificarReportes } from '../../shared/services/agrupamiento.service';
+import { ETIQUETA_TIPO_SISTEMA } from '../../shared/fuente-agua';
 import {
   PuntoCercano,
   PuntoCriticoListItemDTO,
@@ -14,15 +17,17 @@ import {
 } from './puntos-criticos.types';
 
 /**
- * Evalua si un reporte consolida un punto critico (ERS §5.5): cuenta los reportes
- * en el radio y ventana configurados (Haversine, ERS §4.6) y, si alcanzan
- * `minReportes`, crea o actualiza un `PuntoCritico` (centro = centroide del grupo,
- * `cantidadReportes`, nivel = maximo del grupo) y sincroniza su alerta consolidada.
+ * Evalua si un reporte consolida un punto critico (ERS §5.5): junta los reportes
+ * en el radio y ventana configurados (Haversine, ERS §4.6) que forman grupo con el
+ * disparador segun `shared/agrupamiento.ts` (con señal y, si la configuracion lo
+ * pide, del mismo tipo de sistema) y, si reunen `minReportes` CIUDADANOS
+ * distintos, crea o actualiza un `PuntoCritico` (centro = centroide del grupo,
+ * nivel = maximo del grupo) y sincroniza su alerta consolidada.
  * No lanza: corre en el pipeline post-reporte.
  */
 export async function evaluarPuntoCritico(reporteId: number, params: ParametrosGeo): Promise<void> {
   try {
-    const { radioMetros, ventanaDias, minReportes } = params;
+    const { radioMetros, ventanaDias, minReportes, agruparPorSistema } = params;
 
     const reporte = await prisma.reporte.findUnique({
       where: { id: reporteId },
@@ -32,14 +37,35 @@ export async function evaluarPuntoCritico(reporteId: number, params: ParametrosG
       return;
     }
 
-    const grupo = await reportesEnRadioVentana(
+    const cercanos = await reportesEnRadioVentana(
       reporte.latitud,
       reporte.longitud,
       radioMetros,
       ventanaDias,
     );
+    const clasificacion = await clasificarReportes(cercanos.map((r) => r.id));
+    const candidatos = cercanos.map((r) => ({
+      ...r,
+      tipoSistema: clasificacion.get(r.id)?.tipoSistema ?? 'DESCONOCIDO',
+      conSenal: clasificacion.get(r.id)?.conSenal ?? false,
+    }));
 
-    if (grupo.length < minReportes) {
+    // Un reporte sin señal no consolida nada: tampoco puede ser el que dispara.
+    const disparador = candidatos.find((r) => r.id === reporteId);
+    if (!disparador?.conSenal) {
+      return;
+    }
+
+    const seleccion = seleccionarGrupo(candidatos, disparador.tipoSistema, agruparPorSistema);
+    const grupo = seleccion.reportes;
+    const tipoSistema = seleccion.tipoSistema as TipoSistemaAgua | null;
+    // Envasada (con agrupamiento) da grupo vacio: el disparador no queda adentro.
+    if (!grupo.some((r) => r.id === reporteId)) {
+      return;
+    }
+
+    const cantidadCiudadanos = ciudadanosDistintos(grupo);
+    if (cantidadCiudadanos < minReportes) {
       return;
     }
 
@@ -50,13 +76,14 @@ export async function evaluarPuntoCritico(reporteId: number, params: ParametrosG
     const ventanaInicio = new Date(Math.min(...fechas));
     const ventanaFin = new Date(Math.max(...fechas));
 
-    const existente = await buscarPuntoActivoCercano(latitudCentro, longitudCentro, radioMetros);
+    const existente = await buscarPuntoActivoCercano(latitudCentro, longitudCentro, radioMetros, tipoSistema);
 
     let punto: PuntoCritico;
     // Se guarda para saber si el punto realmente escalo: un punto que ya existia y
     // no cambio no es noticia.
     const nivelPrevio = existente?.nivel ?? null;
     const cantidadPrevia = existente?.cantidad ?? null;
+    const ciudadanosPrevios = existente?.ciudadanos ?? null;
     if (existente) {
       // Escalar, nunca retroceder (RF-16): la cantidad y el nivel no bajan, y el
       // centroide solo se mueve si el grupo actual aporta al menos tanta evidencia
@@ -70,6 +97,9 @@ export async function evaluarPuntoCritico(reporteId: number, params: ParametrosG
           longitudCentro: grupoAportaMasEvidencia ? longitudCentro : existente.lng,
           radioMetros,
           cantidadReportes: Math.max(existente.cantidad, grupo.length),
+          cantidadCiudadanos: Math.max(existente.ciudadanos, cantidadCiudadanos),
+          // Un punto anterior a B2.2 (sin tipo) adopta el del grupo que lo actualiza.
+          tipoSistema,
           nivel: Math.max(existente.nivel, nivel),
           ventanaInicio: new Date(Math.min(existente.inicio.getTime(), ventanaInicio.getTime())),
           ventanaFin: new Date(Math.max(existente.fin.getTime(), ventanaFin.getTime())),
@@ -82,6 +112,8 @@ export async function evaluarPuntoCritico(reporteId: number, params: ParametrosG
           longitudCentro,
           radioMetros,
           cantidadReportes: grupo.length,
+          cantidadCiudadanos,
+          tipoSistema,
           nivel,
           estado: EstadoPuntoCritico.ACTIVO,
           ventanaInicio,
@@ -96,7 +128,8 @@ export async function evaluarPuntoCritico(reporteId: number, params: ParametrosG
     const esNovedad =
       nivelPrevio == null ||
       punto.nivel > nivelPrevio ||
-      punto.cantidadReportes > (cantidadPrevia ?? 0);
+      punto.cantidadReportes > (cantidadPrevia ?? 0) ||
+      punto.cantidadCiudadanos > (ciudadanosPrevios ?? 0);
 
     if (esNovedad) {
       // Mismo criterio que el webhook: solo la NOVEDAD. El job corre por cada
@@ -111,10 +144,18 @@ export async function evaluarPuntoCritico(reporteId: number, params: ParametrosG
         actor: { tipo: 'SISTEMA', etiqueta: 'pipeline-criticidad' },
         ...(nivelPrevio == null
           ? {}
-          : { datosPrevios: { nivel: nivelPrevio, cantidadReportes: cantidadPrevia } }),
+          : {
+              datosPrevios: {
+                nivel: nivelPrevio,
+                cantidadReportes: cantidadPrevia,
+                cantidadCiudadanos: ciudadanosPrevios,
+              },
+            }),
         datosNuevos: {
           nivel: punto.nivel,
           cantidadReportes: punto.cantidadReportes,
+          cantidadCiudadanos: punto.cantidadCiudadanos,
+          tipoSistema: punto.tipoSistema,
           radioMetros: punto.radioMetros,
           latitudCentro: punto.latitudCentro,
           longitudCentro: punto.longitudCentro,
@@ -142,7 +183,7 @@ export async function evaluarPuntoCritico(reporteId: number, params: ParametrosG
           latitud: punto.latitudCentro,
           longitud: punto.longitudCentro,
           nivel: punto.nivel,
-          motivo: `Punto critico con ${punto.cantidadReportes} reportes en ${radioMetros} m (Nivel ${punto.nivel}).`,
+          motivo: motivoPuntoCritico(punto, radioMetros),
           puntoCriticoId: punto.id,
         },
         params,
@@ -178,6 +219,8 @@ export async function listarPuntosCriticos(
     longitudCentro: p.longitudCentro,
     radioMetros: p.radioMetros,
     cantidadReportes: p.cantidadReportes,
+    cantidadCiudadanos: p.cantidadCiudadanos,
+    tipoSistema: p.tipoSistema,
     nivel: p.nivel,
     estado: p.estado,
     ventanaInicio: p.ventanaInicio,
@@ -203,7 +246,8 @@ async function reportesEnRadioVentana(
   ventanaDias: number,
 ): Promise<ReporteEnGrupo[]> {
   return prisma.$queryRaw<ReporteEnGrupo[]>`
-    SELECT id, latitud, longitud, "nivelPreliminar" AS nivel, "fechaCreacion" AS fecha
+    SELECT id, latitud, longitud, "nivelPreliminar" AS nivel, "fechaCreacion" AS fecha,
+           "usuarioCiudadanoId" AS "ciudadanoId"
     FROM "Reporte"
     WHERE "fechaCreacion" >= NOW() - make_interval(days => ${ventanaDias}::int)
       AND 6371000 * 2 * ASIN(SQRT(
@@ -217,21 +261,30 @@ async function reportesEnRadioVentana(
 /**
  * Punto critico ACTIVO mas cercano dentro del radio (Haversine en SQL, ERS §4.6).
  * Se filtra y ordena en la DB para no traer todos los puntos activos a memoria.
+ *
+ * Con `tipoSistema` solo busca puntos de ese tipo (o sin tipo, los anteriores a
+ * B2.2): un grupo de pozos no tiene que engordar el punto critico de la red de al lado.
  */
 async function buscarPuntoActivoCercano(
   latitud: number,
   longitud: number,
   radioMetros: number,
+  tipoSistema: TipoSistemaAgua | null,
 ): Promise<PuntoCercano | null> {
+  const filtroTipo = tipoSistema
+    ? Prisma.sql`AND ("tipoSistema" = ${tipoSistema}::"TipoSistemaAgua" OR "tipoSistema" IS NULL)`
+    : Prisma.empty;
   const filas = await prisma.$queryRaw<PuntoCercano[]>`
     SELECT id, nivel,
            "cantidadReportes" AS cantidad,
+           "cantidadCiudadanos" AS ciudadanos,
            "latitudCentro" AS lat,
            "longitudCentro" AS lng,
            "ventanaInicio" AS inicio,
            "ventanaFin" AS fin
     FROM "PuntoCritico"
     WHERE estado = 'ACTIVO'
+      ${filtroTipo}
       AND 6371000 * 2 * ASIN(SQRT(
             POWER(SIN(RADIANS("latitudCentro" - ${latitud}) / 2), 2) +
             COS(RADIANS(${latitud})) * COS(RADIANS("latitudCentro")) *
@@ -246,6 +299,17 @@ async function buscarPuntoActivoCercano(
   `;
 
   return filas[0] ?? null;
+}
+
+function motivoPuntoCritico(
+  punto: { cantidadReportes: number; cantidadCiudadanos: number; tipoSistema: TipoSistemaAgua | null; nivel: number },
+  radioMetros: number,
+): string {
+  const tipo = punto.tipoSistema ? ` (${ETIQUETA_TIPO_SISTEMA[punto.tipoSistema].toLowerCase()})` : '';
+  return (
+    `Punto critico con ${punto.cantidadReportes} reportes de ${punto.cantidadCiudadanos} ciudadanos ` +
+    `en ${radioMetros} m${tipo} (Nivel ${punto.nivel}).`
+  );
 }
 
 function promedio(valores: number[]): number {

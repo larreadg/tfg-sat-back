@@ -1,4 +1,4 @@
-import { Canal, EstadoPuntoCritico } from '@prisma/client';
+import { Canal, EstadoPuntoCritico, TipoSistemaAgua } from '@prisma/client';
 
 /** GeoJSON minimo (RFC 7946): coordenadas en orden [longitud, latitud]. */
 export interface GeoJsonPoint {
@@ -34,6 +34,8 @@ export interface PropiedadesPuntoCritico {
   id: number;
   nivel: number;
   cantidadReportes: number;
+  cantidadCiudadanos: number;
+  tipoSistema: TipoSistemaAgua | null;
   radioMetros: number;
   estado: EstadoPuntoCritico;
 }

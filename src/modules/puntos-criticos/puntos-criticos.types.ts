@@ -1,4 +1,4 @@
-import { EstadoPuntoCritico } from '@prisma/client';
+import { EstadoPuntoCritico, TipoSistemaAgua } from '@prisma/client';
 
 export interface PuntoCriticoListItemDTO {
   id: number;
@@ -6,6 +6,10 @@ export interface PuntoCriticoListItemDTO {
   longitudCentro: number;
   radioMetros: number;
   cantidadReportes: number;
+  /** Ciudadanos distintos del grupo (0 en los puntos anteriores a B2.1 que no se volvieron a tocar). */
+  cantidadCiudadanos: number;
+  /** null: se formo sin agrupar por sistema, o antes de B2.2. */
+  tipoSistema: TipoSistemaAgua | null;
   nivel: number;
   estado: EstadoPuntoCritico;
   ventanaInicio: Date;
@@ -29,6 +33,7 @@ export interface ReporteEnGrupo {
   longitud: number;
   nivel: number | null;
   fecha: Date;
+  ciudadanoId: number;
 }
 
 /** Fila cruda del punto critico ACTIVO mas cercano (consulta Haversine). */
@@ -36,6 +41,7 @@ export interface PuntoCercano {
   id: number;
   nivel: number;
   cantidad: number;
+  ciudadanos: number;
   lat: number;
   lng: number;
   inicio: Date;

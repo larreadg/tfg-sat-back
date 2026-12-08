@@ -1,5 +1,5 @@
 import type { CategoriaJmp, TipoSistemaAgua } from '../../shared/fuente-agua';
-import { Canal } from '@prisma/client';
+import { Canal, CategoriaProbable, CoherenciaFotos } from '@prisma/client';
 
 /**
  * Ubicacion legible resuelta por geocodificacion inversa. Todos los campos son
@@ -76,12 +76,25 @@ export interface ReporteFotoDTO {
   riesgoFoto: number | null;
 }
 
+/**
+ * "Reportante repetido" (DWI, Consumer contacts): cuantas veces reporto la misma
+ * persona en los 12 meses anteriores a este reporte. Se deriva, no se guarda.
+ * Ni bueno ni malo por si solo: puede ser un problema cronico real o un abuso.
+ */
+export interface ReporteReportanteDTO {
+  reportesPrevios12Meses: number;
+  esRepetido: boolean;
+}
+
 export interface ReporteEvaluacionDTO {
   estado: string;
   riesgoScore: number | null;
   resumen: string | null;
   justificacion: string | null;
   recomendacion: string | null;
+  /** null en las evaluaciones anteriores al prompt v4. */
+  coherenciaFotos: CoherenciaFotos | null;
+  categoriaProbable: CategoriaProbable | null;
   modelo: string | null;
   promptVersion: number;
   intentos: number;
@@ -114,6 +127,13 @@ export interface ReporteDetalleDTO {
   respuestas: ReporteRespuestaDTO[];
   /** null si el reporte no respondio la pregunta de fuente. */
   fuente: ReporteFuenteDTO | null;
+  /**
+   * Posicion del GPS cuando el ciudadano corrigio el pin (F2.3), con la distancia
+   * a la posicion final. null si no hubo correccion informada.
+   */
+  ubicacionGps: { latitud: number; longitud: number; distanciaMetros: number } | null;
+  /** Historial del ciudadano que reporto, sin datos personales (B2.3). */
+  reportante: ReporteReportanteDTO;
   /** Version del cuestionario con la que se respondio. */
   encuestaVersion: number;
   /**

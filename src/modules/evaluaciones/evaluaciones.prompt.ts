@@ -11,8 +11,26 @@ import { ResponseFormatJSONSchema } from 'openai/resources/shared';
  *  - Guía de interpretación por CÓDIGO, con la evidencia de la matriz v2.
  *  - Encuadre D3: el puntaje es una prioridad de atención, no un diagnóstico.
  *  - El malestar se trata como señal para coordinar con salud.
+ *
+ * v4 (plan de comentarios de expertas, B2.5): dos salidas nuevas,
+ * `coherenciaFotos` (las fotos respaldan o no lo que dicen las respuestas) y
+ * `categoriaProbable` (tipo de problema, para orientar la derivacion).
  */
-export const PROMPT_VERSION = 3;
+export const PROMPT_VERSION = 4;
+
+/** Valores de `coherenciaFotos`; coinciden con el enum `CoherenciaFotos` del schema. */
+export const COHERENCIAS_FOTOS = ['COHERENTE', 'PARCIAL', 'INCOHERENTE', 'SIN_FOTOS'] as const;
+
+/** Valores de `categoriaProbable`; coinciden con el enum `CategoriaProbable` del schema. */
+export const CATEGORIAS_PROBABLES = [
+  'ACEPTABILIDAD_RED',
+  'POSIBLE_QUIMICO',
+  'POSIBLE_MICROBIOLOGICO',
+  'SERVICIO',
+  'SALUD',
+  'SIN_INDICIOS',
+  'INDETERMINADO',
+] as const;
 
 /** Una pregunta del cuestionario tal como la ve el prompt. */
 export interface PreguntaReferencia {
@@ -67,6 +85,27 @@ Para cada fotografía (si se incluyen), describí objetivamente lo que se observ
 
 El puntaje general debe considerar en conjunto las respuestas y la evidencia visual: si las fotos muestran señales claras que las respuestas no capturan (o al revés), el puntaje final refleja el peor escenario objetivamente sustentado, y la justificación explica por qué.
 
+## Coherencia de las fotos con las respuestas ("coherenciaFotos")
+
+- COHERENTE: las fotos muestran lo que dicen las respuestas (por ejemplo, agua marrón y se respondió AMARILLA_MARRON).
+- PARCIAL: respaldan una parte, o no permiten ver lo que se respondió (el olor y el sabor no se ven en una foto; una foto oscura o lejana).
+- INCOHERENTE: contradicen las respuestas (agua transparente y se respondió agua verde), o no muestran agua ni la fuente.
+- SIN_FOTOS: el reporte no trae fotografías.
+
+Una foto incoherente no descarta el reporte: lo señala para que el analista lo mire con más cuidado.
+
+## Categoría probable ("categoriaProbable")
+
+Elegí la que mejor explica el conjunto de señales. Orienta a quién derivar; no es un diagnóstico.
+
+- ACEPTABILIDAD_RED: cambios estéticos o de red sin señal sanitaria clara (color marrón o partículas, cloro, tierra, sabor metálico o salado).
+- POSIBLE_QUIMICO: señales asociadas a compuestos químicos (OLOR_QUIMICO, OLOR_COMBUSTIBLE, VERDE_ALGAS por posibles cianotoxinas).
+- POSIBLE_MICROBIOLOGICO: señales de posible ingreso de agua residual o de agua estancada (OLOR_CLOACA, OLOR_HUEVO, cortes o baja presión junto con turbidez).
+- SERVICIO: el problema principal es la continuidad del servicio (cortes o baja presión) sin señales de calidad.
+- SALUD: el malestar es la señal dominante y las demás no alcanzan a explicarlo.
+- SIN_INDICIOS: no hay señales en el reporte.
+- INDETERMINADO: hay señales, pero no alcanzan para elegir entre las anteriores.
+
 ## Formato de salida
 
 Respondé exclusivamente con la estructura JSON solicitada. La justificación y la recomendación van en español, claras y dirigidas a un analista que decide si prioriza una inspección o una derivación. La recomendación es una acción concreta y proporcional a la prioridad (por ejemplo "Sin acción requerida", "Monitorear en el corto plazo", "Programar inspección en las próximas 48 horas", "Enviar equipo de inspección de forma urgente", "Coordinar con salud"). Si sugerís un análisis de laboratorio, decilo como confirmación pendiente, no como sospecha confirmada. El array "fotos" tiene exactamente un elemento por cada fotografía recibida, en el mismo orden, y va vacío si no se recibió ninguna.`;
@@ -115,6 +154,16 @@ export const EVALUACION_IA_JSON_SCHEMA: ResponseFormatJSONSchema.JSONSchema = {
         type: 'string',
         description: 'Accion concreta y proporcional a la prioridad de atencion.',
       },
+      coherenciaFotos: {
+        type: 'string',
+        enum: [...COHERENCIAS_FOTOS],
+        description: 'Si las fotos respaldan lo que dicen las respuestas. SIN_FOTOS si no hubo fotos.',
+      },
+      categoriaProbable: {
+        type: 'string',
+        enum: [...CATEGORIAS_PROBABLES],
+        description: 'Tipo de problema mas probable segun el conjunto de señales. No es un diagnostico.',
+      },
       fotos: {
         type: 'array',
         description: 'Un elemento por cada foto recibida, en el mismo orden. Vacio si no hubo fotos.',
@@ -141,7 +190,7 @@ export const EVALUACION_IA_JSON_SCHEMA: ResponseFormatJSONSchema.JSONSchema = {
         },
       },
     },
-    required: ['riesgo', 'resumen', 'justificacion', 'recomendacion', 'fotos'],
+    required: ['riesgo', 'resumen', 'justificacion', 'recomendacion', 'coherenciaFotos', 'categoriaProbable', 'fotos'],
     additionalProperties: false,
   },
 };

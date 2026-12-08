@@ -103,6 +103,11 @@ export const EVENTOS: DefinicionEvento[] = [
       { clave: 'estadoNuevo', descripcion: 'Estado al que paso', ejemplo: 'Derivada' },
       { clave: 'observacion', descripcion: 'Observacion que escribio el analista', ejemplo: 'Derivada a ESSAP.' },
       { clave: 'analista', descripcion: 'Quien hizo el cambio', ejemplo: 'Ana Gimenez' },
+      {
+        clave: 'resultadoVerificacion',
+        descripcion: 'Resultado de la verificacion al cerrar o descartar ("no aplica" en los demas cambios)',
+        ejemplo: 'Confirmado por inspeccion',
+      },
     ],
   },
   {

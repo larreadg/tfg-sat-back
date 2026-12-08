@@ -39,13 +39,14 @@ export async function cambiarEstado(
 ): Promise<void> {
   try {
     const { id } = req.params as unknown as AlertaIdParam;
-    const { estadoNuevo, observacion } = req.body as CambiarEstadoBody;
+    const { estadoNuevo, observacion, resultadoVerificacion } = req.body as CambiarEstadoBody;
 
     const alerta = await alertasService.cambiarEstadoAlerta(
       id,
       estadoNuevo,
       req.usuario!.usuarioId,
       observacion,
+      resultadoVerificacion,
     );
 
     res.status(200).json(

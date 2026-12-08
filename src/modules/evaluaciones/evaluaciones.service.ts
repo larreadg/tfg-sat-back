@@ -6,6 +6,8 @@ import { registrarAuditoria } from '../auditoria/auditoria.registro';
 import { openai } from '../../config/openai';
 import { env } from '../../config/env';
 import {
+  CATEGORIAS_PROBABLES,
+  COHERENCIAS_FOTOS,
   PROMPT_VERSION,
   EVALUACION_IA_JSON_SCHEMA,
   construirSystemPromptEvaluacionIa,
@@ -152,6 +154,21 @@ function validarResultado(resultado: EvaluacionIaResultado, cantidadFotos: numbe
       throw new Error(`La IA devolvio un riesgoFoto invalido: ${foto.riesgoFoto}`);
     }
   }
+
+  // El modo `strict` del json_schema ya restringe los enums; se revalida porque
+  // un valor fuera del enum haria fallar el update de Prisma con un error opaco.
+  if (!(COHERENCIAS_FOTOS as readonly string[]).includes(resultado.coherenciaFotos)) {
+    throw new Error(`La IA devolvio una coherenciaFotos invalida: ${resultado.coherenciaFotos}`);
+  }
+  if (!(CATEGORIAS_PROBABLES as readonly string[]).includes(resultado.categoriaProbable)) {
+    throw new Error(`La IA devolvio una categoriaProbable invalida: ${resultado.categoriaProbable}`);
+  }
+  // Sin fotos no hay nada que comparar, diga lo que diga el modelo.
+  if (cantidadFotos === 0) {
+    resultado.coherenciaFotos = 'SIN_FOTOS';
+  } else if (resultado.coherenciaFotos === 'SIN_FOTOS') {
+    throw new Error('La IA respondio SIN_FOTOS en un reporte que trae fotos.');
+  }
 }
 
 async function solicitarEvaluacion(reporte: ReporteParaEvaluar): Promise<EvaluacionIaResultado> {
@@ -196,6 +213,8 @@ export async function evaluarReporte(evaluacionId: number): Promise<void> {
           resumen: resultado.resumen,
           justificacion: resultado.justificacion,
           recomendacion: resultado.recomendacion,
+          coherenciaFotos: resultado.coherenciaFotos,
+          categoriaProbable: resultado.categoriaProbable,
           modelo: env.openaiModel,
           promptVersion: PROMPT_VERSION,
           errorMensaje: null,
@@ -231,6 +250,8 @@ export async function evaluarReporte(evaluacionId: number): Promise<void> {
       datosNuevos: {
         riesgoScore: resultado.riesgo,
         resumen: resultado.resumen,
+        coherenciaFotos: resultado.coherenciaFotos,
+        categoriaProbable: resultado.categoriaProbable,
         modelo: env.openaiModel,
         promptVersion: PROMPT_VERSION,
         fotosAnalizadas: resultado.fotos.length,

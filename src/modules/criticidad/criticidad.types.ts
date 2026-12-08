@@ -198,6 +198,8 @@ export interface RespuestaCriticidad {
 
 export interface ReporteParaCriticidad {
   reporteId: number;
+  /** Autor: sus otros reportes no cuentan para F1 (B2.1). */
+  usuarioCiudadanoId: number;
   canal: Canal;
   latitud: number;
   longitud: number;

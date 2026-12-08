@@ -29,6 +29,8 @@ function serializar(zona: ZonaRiesgo): ZonaRiesgoDTO {
     nombre: zona.nombre,
     descripcion: zona.descripcion,
     criticidad: zona.criticidad,
+    origen: zona.origen,
+    origenDetalle: zona.origenDetalle,
     poligono: parsearPoligono(zona.poligono),
     activo: zona.activo,
     puntajeF5: PUNTAJE_F5_POR_CRITICIDAD[zona.criticidad],
@@ -49,6 +51,8 @@ function resumenAuditoria(zona: ZonaRiesgoDTO) {
     nombre: zona.nombre,
     descripcion: zona.descripcion,
     criticidad: zona.criticidad,
+    origen: zona.origen,
+    origenDetalle: zona.origenDetalle,
     activo: zona.activo,
     puntajeF5: zona.puntajeF5,
     vertices: zona.poligono.length,
@@ -79,6 +83,8 @@ export async function crearZona(body: CrearZonaRiesgoBody, usuarioId: number): P
       nombre: body.nombre,
       descripcion: body.descripcion ?? null,
       criticidad: body.criticidad,
+      origen: body.origen,
+      origenDetalle: body.origenDetalle,
       // El `Vertice[]` es JSON valido, pero `InputJsonValue` no acepta un tipo con
       // forma propia sin este puente.
       poligono: poligono as unknown as Prisma.InputJsonValue,
@@ -121,6 +127,8 @@ export async function actualizarZona(
       ...(body.nombre !== undefined && { nombre: body.nombre }),
       ...(body.descripcion !== undefined && { descripcion: body.descripcion }),
       ...(body.criticidad !== undefined && { criticidad: body.criticidad }),
+      ...(body.origen !== undefined && { origen: body.origen }),
+      ...(body.origenDetalle !== undefined && { origenDetalle: body.origenDetalle }),
       // El bbox se recalcula junto con el poligono o no se toca: dejarlo viejo
       // haria que la zona no se encuentre en las coordenadas que acaba de ganar.
       ...(poligono !== undefined && {

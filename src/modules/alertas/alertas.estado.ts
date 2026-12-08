@@ -1,4 +1,4 @@
-import type { EstadoAlerta } from '@prisma/client';
+import type { EstadoAlerta, ResultadoVerificacion } from '@prisma/client';
 
 /**
  * Maquina de estados de una alerta (ERS §5.4), validada en backend. Cada clave
@@ -42,4 +42,38 @@ export const ETIQUETAS_ESTADO_ALERTA: Record<EstadoAlerta, string> = {
 
 export function etiquetaEstado(estado: EstadoAlerta): string {
   return ETIQUETAS_ESTADO_ALERTA[estado];
+}
+
+/**
+ * Resultados de la verificacion que admite cada estado terminal. Es obligatorio
+ * elegir uno al cerrar o descartar, y prohibido en cualquier otra transicion.
+ *
+ * - CERRADA: se atendio. Puede haberse confirmado (inspeccion o laboratorio), no
+ *   confirmado, o cerrarse sin llegar a verificar.
+ * - DESCARTADA: no amerita accion. Un descarte no puede ser "confirmado": si se
+ *   confirmo, se cierra.
+ */
+export const RESULTADOS_POR_ESTADO: Partial<Record<EstadoAlerta, ResultadoVerificacion[]>> = {
+  CERRADA: ['CONFIRMADO_INSPECCION', 'CONFIRMADO_LABORATORIO', 'NO_CONFIRMADO', 'SIN_VERIFICAR'],
+  DESCARTADA: ['REPORTE_NO_VALIDO', 'NO_CONFIRMADO', 'SIN_VERIFICAR'],
+};
+
+export function requiereResultado(estado: EstadoAlerta): boolean {
+  return RESULTADOS_POR_ESTADO[estado] !== undefined;
+}
+
+export function esResultadoValido(estado: EstadoAlerta, resultado: ResultadoVerificacion): boolean {
+  return RESULTADOS_POR_ESTADO[estado]?.includes(resultado) ?? false;
+}
+
+export const ETIQUETAS_RESULTADO_VERIFICACION: Record<ResultadoVerificacion, string> = {
+  CONFIRMADO_INSPECCION: 'Confirmado por inspeccion',
+  CONFIRMADO_LABORATORIO: 'Confirmado por laboratorio',
+  NO_CONFIRMADO: 'No confirmado',
+  REPORTE_NO_VALIDO: 'Reporte no valido',
+  SIN_VERIFICAR: 'Sin verificar',
+};
+
+export function etiquetaResultado(resultado: ResultadoVerificacion): string {
+  return ETIQUETAS_RESULTADO_VERIFICACION[resultado];
 }

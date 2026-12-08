@@ -109,6 +109,8 @@ export async function obtenerMapa(filtros: MapaQuery): Promise<MapaGeoJson> {
       id: p.id,
       nivel: p.nivel,
       cantidadReportes: p.cantidadReportes,
+      cantidadCiudadanos: p.cantidadCiudadanos,
+      tipoSistema: p.tipoSistema,
       radioMetros: p.radioMetros,
       estado: p.estado,
     },

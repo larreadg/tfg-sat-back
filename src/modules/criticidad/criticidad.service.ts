@@ -4,6 +4,8 @@ import { registrarAuditoria } from '../auditoria/auditoria.registro';
 import { puntoEnBoundingBox, puntoEnPoligono } from '../../shared/utils/poligono';
 import { PUNTAJE_F5_POR_CRITICIDAD, zonasActivasParaF5 } from '../zonas-riesgo/zonas-riesgo.service';
 import { criticidadEnMalla, hayMallaRiesgo } from '../zonas-riesgo/malla-riesgo.service';
+import { ciudadanosDistintos, seleccionarGrupo } from '../../shared/agrupamiento';
+import { clasificarReportes, tipoSistemaDe } from '../../shared/services/agrupamiento.service';
 import {
   combinarFactores,
   evaluarReglas,
@@ -160,6 +162,7 @@ async function cargarReporte(reporteId: number): Promise<ReporteParaCriticidad |
 
   return {
     reporteId: reporte.id,
+    usuarioCiudadanoId: reporte.usuarioCiudadanoId,
     canal: reporte.canal,
     latitud: reporte.latitud,
     longitud: reporte.longitud,
@@ -193,19 +196,24 @@ function mapaRespuestas(respuestas: RespuestaCriticidad[]): MapaRespuestas {
 }
 
 /**
- * F1: cantidad de OTROS reportes en `radioMetros` / `ventanaDias` (Haversine,
- * ERS §4.6), mapeada por la tabla escalonada de `puntajes.f1`.
+ * F1: cantidad de OTROS CIUDADANOS que reportaron en `radioMetros` / `ventanaDias`
+ * (Haversine, ERS §4.6), mapeada por la tabla escalonada de `puntajes.f1`.
+ *
+ * Reglas de `shared/agrupamiento.ts` (B2.1 y B2.2): no cuentan los reportes del
+ * mismo autor ni los que no tienen ninguna señal, y si la configuracion agrupa
+ * por sistema, solo los del mismo tipo que este reporte.
  */
 async function calcularF1(
   reporte: ReporteParaCriticidad,
   config: ConfiguracionCriticidad,
   tablaF1: TablaF1,
 ): Promise<number | null> {
-  const filas = await prisma.$queryRaw<{ cantidad: number }[]>`
-    SELECT COUNT(*)::int AS cantidad
+  const cercanos = await prisma.$queryRaw<{ id: number; ciudadanoId: number }[]>`
+    SELECT id, "usuarioCiudadanoId" AS "ciudadanoId"
     FROM "Reporte"
     WHERE "fechaCreacion" >= NOW() - make_interval(days => ${config.ventanaDias}::int)
       AND id <> ${reporte.reporteId}
+      AND "usuarioCiudadanoId" <> ${reporte.usuarioCiudadanoId}
       AND 6371000 * 2 * ASIN(SQRT(
             POWER(SIN(RADIANS(latitud - ${reporte.latitud}) / 2), 2) +
             COS(RADIANS(${reporte.latitud})) * COS(RADIANS(latitud)) *
@@ -213,8 +221,16 @@ async function calcularF1(
           )) <= ${config.radioMetros}
   `;
 
-  const cantidad = Number(filas[0]?.cantidad ?? 0);
-  return puntajeF1(cantidad, tablaF1);
+  const clasificacion = await clasificarReportes(cercanos.map((r) => r.id));
+  const candidatos = cercanos.map((r) => ({
+    id: r.id,
+    ciudadanoId: r.ciudadanoId,
+    tipoSistema: clasificacion.get(r.id)?.tipoSistema ?? 'DESCONOCIDO',
+    conSenal: clasificacion.get(r.id)?.conSenal ?? false,
+  }));
+
+  const grupo = seleccionarGrupo(candidatos, tipoSistemaDe(reporte.respuestas), config.agruparPorSistema);
+  return puntajeF1(ciudadanosDistintos(grupo.reportes), tablaF1);
 }
 
 /** Primer tramo cuyo `max` (null = infinito) cubre `cantidad`. */

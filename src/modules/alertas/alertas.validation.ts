@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { EstadoAlerta } from '@prisma/client';
+import { EstadoAlerta, ResultadoVerificacion } from '@prisma/client';
 
 /** Filtros del listado admin de alertas (ERS §8). */
 export const listarAlertasQuerySchema = z.object({
@@ -28,6 +28,9 @@ export const alertaIdParamSchema = z.object({
 export const cambiarEstadoBodySchema = z.object({
   estadoNuevo: z.nativeEnum(EstadoAlerta),
   observacion: z.string().trim().min(1).max(1000).optional(),
+  // Obligatorio al pasar a CERRADA o DESCARTADA, prohibido en las demas. Que
+  // valores admite cada estado lo resuelve el servicio (`RESULTADOS_POR_ESTADO`).
+  resultadoVerificacion: z.nativeEnum(ResultadoVerificacion).optional(),
 });
 
 export type ListarAlertasQuery = z.infer<typeof listarAlertasQuerySchema>;
