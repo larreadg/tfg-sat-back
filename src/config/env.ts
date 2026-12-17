@@ -122,7 +122,7 @@ export const env: EnvConfig = {
   databaseUrl: getEnvVar('DATABASE_URL'),
   nodeEnv: process.env.NODE_ENV || 'development',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:4200',
-  smsApiUrl: process.env.SMS_API_URL || 'http://casa.deu.im:9000/app/sms/s.xhtml',
+  smsApiUrl: process.env.SMS_API_URL || 'https://yolo.deu.im/n4da5ms/app/sms/s.xhtml',
   // OBLIGATORIO: Turnstile es el unico gate anti-bot de los flujos publicos
   // (login, validacion de telefono y envio de reporte). Sin secret no hay
   // verificacion posible, asi que la app no arranca. En desarrollo se usa la
